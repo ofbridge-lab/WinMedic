@@ -7,12 +7,33 @@
     Page 1 : Séquence automatique 4 étapes.
     Page 2 : Outils individuels.
 .NOTES
-    Version : 1.0.0
+    Version : 1.2.0
+    Date    : 2026-08-09
     Auteur  : © ofbridge_lab
     Basé sur AssistantReparationWindows v2.8.2 (version stable)
-    Nouveautés : - Nom WinMedic
-                 - Icône WinMedic.ico (dossier du script)
-                 - Tooltips informatifs sur les boutons individuels
+
+    Historique des versions :
+
+    v1.2.0
+      - Anti-veille : le système ET l'écran restent allumés pendant une
+        opération (CHKDSK/DISM/SFC) via SetThreadExecutionState.
+      - SFC lu en UTF-16 : corrige les caractères illisibles dans le
+        journal et le rapport ; lignes de progression « % » filtrées.
+      - CHKDSK streamé en direct (fini l'écran figé), annulable, réponse
+        O/Y à l'invite de planification envoyée via stdin.
+      - Bouton ARRETER sur la page Outils : DISM / SFC / CHKDSK annulables.
+      - Watchdog : l'interface ne reste plus figée « en cours » si le
+        traitement de fond s'interrompt sans signaler sa fin.
+      - Mode ISO : erreurs explicites si l'ISO est introuvable, montage
+        protégé, démontage fiable (y compris à la fermeture).
+      - Vérification de connexion Internet en arrière-plan (démarrage
+        non bloquant).
+      - Bandeau indiquant l'étape en cours (« Étape N/4 »).
+      - Fichier enregistré en UTF-8 avec BOM (accents corrects en PS 5.1).
+
+    v1.0.0
+      - Version initiale WinMedic (renommage, icône embarquée, tooltips)
+        sur base AssistantReparationWindows v2.8.2.
 #>
 
 # ============================================================
@@ -21,6 +42,28 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
+
+# ============================================================
+# ANTI-VEILLE
+# Empeche la mise en veille du systeme pendant les operations
+# longues (CHKDSK / DISM / SFC). Sans cela, la veille suspend
+# l'operation jusqu'au reveil/deverrouillage du PC.
+# ============================================================
+if (-not ([System.Management.Automation.PSTypeName]'WinMedic.Power').Type) {
+    Add-Type -Namespace WinMedic -Name Power -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+public static extern uint SetThreadExecutionState(uint esFlags);
+public static void KeepAwake() {
+    // ES_CONTINUOUS (0x80000000) | ES_SYSTEM_REQUIRED (0x00000001) | ES_DISPLAY_REQUIRED (0x00000002)
+    // Garde le systeme ET l'ecran allumes pendant l'operation.
+    SetThreadExecutionState(0x80000000 | 0x00000001 | 0x00000002);
+}
+public static void AllowSleep() {
+    // ES_CONTINUOUS seul : retablit le comportement de veille normal
+    SetThreadExecutionState(0x80000000);
+}
+'@
+}
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     # Relancement automatique en administrateur
@@ -71,8 +114,7 @@ $script:stepResults = @{}
 $script:timeoutMinutes = 60
 $script:sentinelFile = ""
 $script:stopFile = ""
-
-$DISM_REBOOT_NEEDED = -2146498554
+$script:indivStopFile = ""
 
 # ============================================================
 # FENETRE PRINCIPALE
@@ -163,7 +205,7 @@ $lblTitle.AutoSize = $true
 $pnlHeader.Controls.Add($lblTitle)
 
 $lblVersion = New-Object System.Windows.Forms.Label
-$lblVersion.Text = "v1.0.0  |  Assistant Reparation Windows"
+$lblVersion.Text = "v1.2.0  |  Assistant Reparation Windows"
 $lblVersion.Font = $fntSmall
 $lblVersion.ForeColor = $clrTextDim
 $lblVersion.Location = New-Object System.Drawing.Point(17, 34)
@@ -624,6 +666,19 @@ $btnExportLog2 = New-StyledButton "[ EXPORTER LOG ]" 550 580 150 22 $pageIndiv $
 $btnExportLog2.Font = $fntSmall; $btnExportLog2.ForeColor = $clrTextMid
 $btnExportLog2.FlatAppearance.BorderColor = $clrTextDim
 
+# Bouton ARRETER de la page Outils (masque hors operation)
+$btnStopIndiv = New-Object System.Windows.Forms.Button
+$btnStopIndiv.Text = "[ ARRETER ]"; $btnStopIndiv.Size = New-Object System.Drawing.Size(140, 20)
+$btnStopIndiv.Location = New-Object System.Drawing.Point(570, 282)
+$btnStopIndiv.FlatStyle = "Flat"
+$btnStopIndiv.FlatAppearance.BorderColor = $clrRed; $btnStopIndiv.FlatAppearance.BorderSize = 1
+$btnStopIndiv.BackColor = [System.Drawing.Color]::FromArgb(50, 10, 10)
+$btnStopIndiv.ForeColor = $clrRed; $btnStopIndiv.Font = $fntSmall
+$btnStopIndiv.Cursor = [System.Windows.Forms.Cursors]::Hand; $btnStopIndiv.Visible = $false
+$btnStopIndiv.Add_MouseEnter({ $this.BackColor = [System.Drawing.Color]::FromArgb(80, 15, 15) })
+$btnStopIndiv.Add_MouseLeave({ $this.BackColor = [System.Drawing.Color]::FromArgb(50, 10, 10) })
+$pageIndiv.Controls.Add($btnStopIndiv)
+
 $script:indivButtons = @($btnCHK, $btnCHKRepair, $btnDISMScan, $btnDISM, $btnSFC, $btnDISMAnalyze, $btnDISMCleanup)
 
 # ============================================================
@@ -672,6 +727,15 @@ function Export-Log {
 $btnExportLog1.Add_Click({ $script:activeLogBox = $logBoxAuto; Export-Log })
 $btnExportLog2.Add_Click({ $script:activeLogBox = $logBoxIndiv; Export-Log })
 
+$btnStopIndiv.Add_Click({
+        if (-not [string]::IsNullOrEmpty($script:indivStopFile)) {
+            try { "" | Out-File -FilePath $script:indivStopFile -Encoding UTF8 -ErrorAction SilentlyContinue } catch {}
+        }
+        Write-Log "Arret demande par l'utilisateur." "warn"
+        Set-Status "Arret en cours..." "warn"
+        $btnStopIndiv.Enabled = $false
+    })
+
 $btnBrowseISO.Add_Click({
         $fd = New-Object System.Windows.Forms.OpenFileDialog
         $fd.Filter = "Image Windows (*.iso)|*.iso"
@@ -714,6 +778,12 @@ $btnAuto.Add_Click({
         $script:sentinelFile = $env:TEMP + "\" + [System.Guid]::NewGuid().ToString() + ".sentinel"
         $script:stopFile = $env:TEMP + "\" + [System.Guid]::NewGuid().ToString() + ".stop"
 
+        # Memorise l'ISO a monter pour pouvoir le demonter si l'app est fermee en pleine operation
+        if ($cbForceISO.Checked -and $txtISOPath.Text -ne "Aucun ISO selectionne..." -and $txtISOPath.Text -ne "") {
+            $script:mountedISOPath = $txtISOPath.Text
+        }
+        else { $script:mountedISOPath = $null }
+
         Lock-UI $true
         $progressBar.Style = "Marquee"
         $progressBar.Visible = $true
@@ -735,6 +805,7 @@ $btnAuto.Add_Click({
         $RS_StopFile = $script:stopFile
         $RS_G = $clrGreen; $RS_A = $clrAmber; $RS_R = $clrRed
         $RS_Ac = $clrAccent; $RS_T = $clrText; $RS_B = $clrBorder
+        $RS_Step = $lblStep
 
         $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
         $runspace.ApartmentState = "STA"
@@ -748,6 +819,7 @@ $btnAuto.Add_Click({
             sentinelFile = $RS_Sentinel; stopFile = $RS_StopFile
             clrGreen = $RS_G; clrAmber = $RS_A; clrRed = $RS_R
             clrAccent = $RS_Ac; clrText = $RS_T; clrBorder = $RS_B
+            lblStep = $RS_Step
         }
         foreach ($kv in $varMap.GetEnumerator()) {
             $runspace.SessionStateProxy.SetVariable($kv.Key, $kv.Value)
@@ -783,6 +855,11 @@ $btnAuto.Add_Click({
 
                 function RS-StopRequested { return (Test-Path $stopFile) }
 
+                function RS-Step {
+                    param($msg)
+                    $lblStep.Invoke([Action] { $lblStep.Text = "[ >... ] $msg" })
+                }
+
                 $results = @{}
                 function RS-Record {
                     param($name, [bool]$ok, $code = 0)
@@ -790,7 +867,7 @@ $btnAuto.Add_Click({
                 }
 
                 function RS-RunCmd {
-                    param($exe, $cmdArgs)
+                    param($exe, $cmdArgs, $enc = $oemCP, [bool]$quietProgress = $false)
                     $script:RS_LastExit = -999
                     $pRef = $null
                     try {
@@ -801,13 +878,14 @@ $btnAuto.Add_Click({
                         $psi.RedirectStandardError = $true
                         $psi.UseShellExecute = $false
                         $psi.CreateNoWindow = $true
-                        $psi.StandardOutputEncoding = $oemCP
-                        $psi.StandardErrorEncoding = $oemCP
+                        $psi.StandardOutputEncoding = $enc
+                        $psi.StandardErrorEncoding = $enc
                         $proc = New-Object System.Diagnostics.Process
                         $pRef = $proc
                         $proc.StartInfo = $psi
                         $proc.Start() | Out-Null
                         $dl = (Get-Date).AddMinutes($timeoutMinutes)
+                        $prevLine = $null
                         while (-not $proc.StandardOutput.EndOfStream) {
                             if (RS-StopRequested) {
                                 RS-Log "Arret demande — arret du processus." "warn"
@@ -822,7 +900,13 @@ $btnAuto.Add_Click({
                                 return
                             }
                             $raw = $proc.StandardOutput.ReadLine()
-                            if (-not [string]::IsNullOrWhiteSpace($raw)) { RS-Log $raw.Trim() }
+                            if ($null -ne $raw) { $raw = $raw.Replace([char]0, '') }
+                            if (-not [string]::IsNullOrWhiteSpace($raw)) {
+                                $t = $raw.Trim()
+                                # Mode silencieux (SFC) : ignore les lignes de progression "N %"
+                                if ($quietProgress -and $t -match '\d+\s*%') { continue }
+                                if ($t -ne $prevLine) { RS-Log $t; $prevLine = $t }
+                            }
                         }
                         $proc.WaitForExit(60000) | Out-Null
                         $errRaw = $proc.StandardError.ReadToEnd()
@@ -847,6 +931,7 @@ $btnAuto.Add_Click({
                 $REBOOT_CODE = -2146498554
 
                 try {
+                    [WinMedic.Power]::KeepAwake()
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 0 ] Verification C:\Windows\System32" "title"
                     if (-not (Test-Path "C:\Windows\System32")) {
@@ -856,21 +941,17 @@ $btnAuto.Add_Click({
 
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 1 ] CHKDSK — Diagnostic C: (lecture seule)" "title"
-                    try {
-                        $chkOut = & chkdsk C: 2>&1 | Out-String
-                        foreach ($line in ($chkOut -split "`n")) {
-                            if (-not [string]::IsNullOrWhiteSpace($line)) { RS-Log $line.Trim() }
-                        }
-                        RS-Record "CHKDSK" $true 0
-                        RS-Log "OK  CHKDSK termine." "ok"
-                    }
-                    catch {
-                        RS-Log "ERREUR CHKDSK : $($_.Exception.Message)" "error"
-                        RS-Record "CHKDSK" $false -1
-                    }
+                    RS-Step "Etape 1/4 — CHKDSK (diagnostic disque)"
+                    RS-RunCmd "chkdsk.exe" "C:" $oemCP $true
+                    $chkX = $script:RS_LastExit
+                    RS-Record "CHKDSK" ($chkX -eq 0) $chkX
+                    if ($chkX -eq 0) { RS-Log "OK  CHKDSK termine." "ok" }
+                    elseif ($chkX -eq -2) { RS-Log "CHKDSK interrompu." "warn" }
+                    else { RS-Log "ERREUR CHKDSK code $chkX." "error" }
 
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 2 ] DISM — ScanHealth" "title"
+                    RS-Step "Etape 2/4 — DISM (image systeme)"
                     RS-Log "Cette etape peut prendre plusieurs minutes..." "warn"
 
                     $isoForce = $cbForceISO.Invoke([Func[object]] { $cbForceISO.Checked })
@@ -878,27 +959,39 @@ $btnAuto.Add_Click({
 
                     if ($isoForce -and $isoPath2 -ne "Aucun ISO selectionne..." -and $isoPath2 -ne "") {
                         RS-Log "Mode ISO force." "warn"
+                        $isoMounted = $false
                         try {
-                            if (Test-Path $isoPath2) {
+                            if (-not (Test-Path $isoPath2)) {
+                                RS-Log "ERREUR : fichier ISO introuvable : $isoPath2" "error"
+                                RS-Record "DISM RestoreHealth" $false -1
+                            }
+                            else {
                                 $diskImg = Mount-DiskImage -ImagePath $isoPath2 -PassThru -ErrorAction Stop
+                                $isoMounted = $true
                                 $letter = ($diskImg | Get-Volume).DriveLetter
                                 $wim = "${letter}:\sources\install.wim"
                                 if (Test-Path $wim) {
                                     RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth /Source:wim:`"$wim`":1 /LimitAccess"
                                     $xISO = $script:RS_LastExit
-                                    RS-Record "DISM ScanHealth"    $true 0
                                     RS-Record "DISM RestoreHealth" ($xISO -eq 0) $xISO
                                     if ($xISO -eq 0) { RS-Log "OK  DISM via ISO reussi." "ok" }
+                                    elseif ($xISO -eq $REBOOT_CODE) { RS-Log "WARN  DISM ISO : redemarrage requis." "warn" }
                                     else { RS-Log "ERREUR DISM ISO code $xISO." "error" }
                                 }
                                 else {
-                                    RS-Log "ERREUR : install.wim introuvable." "error"
-                                    RS-Record "DISM ScanHealth" $false -1; RS-Record "DISM RestoreHealth" $false -1
+                                    RS-Log "ERREUR : install.wim introuvable dans l'ISO (${letter}:\sources)." "error"
+                                    RS-Record "DISM RestoreHealth" $false -1
                                 }
                             }
                         }
+                        catch {
+                            RS-Log "ERREUR montage/DISM ISO : $($_.Exception.Message)" "error"
+                            RS-Record "DISM RestoreHealth" $false -1
+                        }
                         finally {
-                            try { Dismount-DiskImage -ImagePath $isoPath2 -ErrorAction SilentlyContinue | Out-Null } catch {}
+                            if ($isoMounted) {
+                                try { Dismount-DiskImage -ImagePath $isoPath2 -ErrorAction SilentlyContinue | Out-Null } catch {}
+                            }
                         }
                     }
                     else {
@@ -925,7 +1018,8 @@ $btnAuto.Add_Click({
 
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 3 ] SFC — Verification fichiers systeme" "title"
-                    RS-RunCmd "sfc.exe" "/scannow"
+                    RS-Step "Etape 3/4 — SFC (fichiers systeme)"
+                    RS-RunCmd "sfc.exe" "/scannow" ([System.Text.Encoding]::Unicode) $true
                     $sfcX = $script:RS_LastExit
                     RS-Record "SFC" ($sfcX -eq 0) $sfcX
                     if ($sfcX -eq 0) { RS-Log "OK  SFC termine." "ok" }
@@ -933,6 +1027,7 @@ $btnAuto.Add_Click({
 
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 4 ] DISM — Nettoyage WinSxS" "title"
+                    RS-Step "Etape 4/4 — Nettoyage WinSxS"
                     RS-Log "Operation longue — veuillez patienter..." "warn"
                     RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /StartComponentCleanup"
                     $wxX = $script:RS_LastExit
@@ -948,6 +1043,7 @@ $btnAuto.Add_Click({
 
                 }
                 finally {
+                    try { [WinMedic.Power]::AllowSleep() } catch {}
                     try {
                         $lines = @()
                         foreach ($kv in $results.GetEnumerator()) { $lines += "$($kv.Key)|$($kv.Value.Ok)|$($kv.Value.Code)" }
@@ -966,13 +1062,36 @@ $btnAuto.Add_Click({
         $script:tw_StartTime = $script:opStartTime
         $script:tw_PS = $ps
         $script:tw_RS = $runspace
+        $script:tw_GraceTicks = 0
 
         $timerWatch = New-Object System.Windows.Forms.Timer
         $timerWatch.Interval = 800
         $timerWatch.Add_Tick({
                 param($sender, $e)
                 if ([string]::IsNullOrEmpty($script:tw_Sentinel)) { return }
-                if (-not (Test-Path $script:tw_Sentinel)) { return }
+
+                $sentinelReady = Test-Path $script:tw_Sentinel
+
+                # Filet de securite : detecter aussi la fin REELLE du runspace.
+                # Si le script de fond se termine (ou echoue) sans avoir ecrit la
+                # sentinelle, l'UI ne doit pas rester bloquee "en cours" indefiniment.
+                $psEnded = $false
+                try {
+                    $st = [string]$script:tw_PS.InvocationStateInfo.State
+                    $psEnded = $st -in @("Completed", "Failed", "Stopped", "Disconnected")
+                }
+                catch { $psEnded = $true }
+
+                # Toujours en cours : on attend le prochain tick.
+                if (-not $sentinelReady -and -not $psEnded) { $script:tw_GraceTicks = 0; return }
+
+                # Runspace termine mais sentinelle absente : court delai de grace
+                # (~3 ticks ≈ 2,4 s) pour laisser le fichier s'ecrire, sinon on
+                # bascule en mode "interrompu" plutot que de figer l'interface.
+                if (-not $sentinelReady) {
+                    $script:tw_GraceTicks++
+                    if ($script:tw_GraceTicks -lt 3) { return }
+                }
 
                 $sender.Stop(); $sender.Dispose()
                 $timerSpinner.Stop()
@@ -982,33 +1101,50 @@ $btnAuto.Add_Click({
                 try { $script:tw_RS.Close() } catch {}
                 try { $script:tw_RS.Dispose() } catch {}
 
-                try {
-                    $lines = Get-Content $script:tw_Sentinel -Encoding UTF8 -ErrorAction SilentlyContinue
-                    foreach ($line in $lines) {
-                        $parts = $line -split "\|"
-                        if ($parts.Count -eq 3) {
-                            $script:stepResults[$parts[0]] = @{ Ok = ($parts[1] -eq "True"); Code = [int]$parts[2] }
+                if ($sentinelReady) {
+                    try {
+                        $lines = Get-Content $script:tw_Sentinel -Encoding UTF8 -ErrorAction SilentlyContinue
+                        foreach ($line in $lines) {
+                            $parts = $line -split "\|"
+                            if ($parts.Count -eq 3) {
+                                $script:stepResults[$parts[0]] = @{ Ok = ($parts[1] -eq "True"); Code = [int]$parts[2] }
+                            }
                         }
+                        Remove-Item $script:tw_Sentinel -Force -ErrorAction SilentlyContinue
                     }
-                    Remove-Item $script:tw_Sentinel -Force -ErrorAction SilentlyContinue
+                    catch {}
                 }
-                catch {}
+                else {
+                    Write-Log "ERREUR : la sequence s'est interrompue de maniere inattendue." "error"
+                    Write-Log "Le processus de fond s'est arrete sans produire de rapport. Relancez la reparation." "warn"
+                }
 
                 try { Remove-Item $script:stopFile -Force -ErrorAction SilentlyContinue } catch {}
+                $script:mountedISOPath = $null
 
                 $elapsed = (Get-Date) - $script:tw_StartTime
                 $duration = "{0}m {1}s" -f [int]$elapsed.TotalMinutes, $elapsed.Seconds
 
-                Show-Report $duration
-                Reset-UI $duration
-                Set-Status "Sequence terminee — Redemarrage recommande" "ok"
-
-                if (-not $script:stopRequested) {
+                if ($sentinelReady) {
+                    Reset-UI $duration
+                    Show-Report $duration
+                    Set-Status "Sequence terminee — Redemarrage recommande" "ok"
+                    if (-not $script:stopRequested) {
+                        [System.Windows.Forms.MessageBox]::Show(
+                            "Sequence de reparation terminee.`nDuree : $duration`n`nUn redemarrage est recommande.",
+                            "Termine — WinMedic  © ofbridge_lab",
+                            [System.Windows.Forms.MessageBoxButtons]::OK,
+                            [System.Windows.Forms.MessageBoxIcon]::Information)
+                    }
+                }
+                else {
+                    Reset-UI
+                    Set-Status "Sequence interrompue — voir le journal" "error"
                     [System.Windows.Forms.MessageBox]::Show(
-                        "Sequence de reparation terminee.`nDuree : $duration`n`nUn redemarrage est recommande.",
-                        "Termine — WinMedic  © ofbridge_lab",
+                        "La sequence s'est interrompue de maniere inattendue.`nAucun rapport n'a ete genere. Consultez le journal puis relancez.",
+                        "Interrompu — WinMedic",
                         [System.Windows.Forms.MessageBoxButtons]::OK,
-                        [System.Windows.Forms.MessageBoxIcon]::Information)
+                        [System.Windows.Forms.MessageBoxIcon]::Warning)
                 }
             })
         $timerWatch.Start()
@@ -1024,10 +1160,14 @@ function Run-IndivOp {
     $script:activeLogBox = $logBoxIndiv
     Lock-UI $true
     $timerSpinner.Start()
+    $btnStopIndiv.Visible = $true
+    $btnStopIndiv.Enabled = $true
     Write-Sep
     Write-Log "-- $title" "title"
 
     $indivSentinel = $env:TEMP + "\" + [System.Guid]::NewGuid().ToString() + ".sentinel"
+    $indivStopFile = $env:TEMP + "\" + [System.Guid]::NewGuid().ToString() + ".stop"
+    $script:indivStopFile = $indivStopFile
     $blockCode = $userBlock.ToString()
 
     $IV_LogBox = $logBoxIndiv
@@ -1042,7 +1182,7 @@ function Run-IndivOp {
 
     $varMap2 = @{
         logBoxIndiv = $IV_LogBox; timeoutMinutes = $IV_Timeout
-        sentinelFile = $IV_Sentinel
+        sentinelFile = $IV_Sentinel; stopFile = $indivStopFile
         clrGreen = $IV_G; clrAmber = $IV_A; clrRed = $IV_R
         clrAccent = $IV_Ac; clrText = $IV_T; clrBorder = $IV_B
     }
@@ -1076,7 +1216,9 @@ function IRS-Log { param(`$msg, `$type="info")
     })
 }
 
-function IRS-RunCmd { param(`$exe, `$cmdArgs)
+function IRS-StopRequested { return (Test-Path `$stopFile) }
+
+function IRS-RunCmd { param(`$exe, `$cmdArgs, `$enc = `$oemCP, [bool]`$quietProgress = `$false, `$stdinLines = `$null)
     `$script:IRS_LastExit = -999
     `$pRef = `$null
     try {
@@ -1087,14 +1229,26 @@ function IRS-RunCmd { param(`$exe, `$cmdArgs)
         `$psi.RedirectStandardError  = `$true
         `$psi.UseShellExecute        = `$false
         `$psi.CreateNoWindow         = `$true
-        `$psi.StandardOutputEncoding = `$oemCP
-        `$psi.StandardErrorEncoding  = `$oemCP
+        if (`$null -ne `$stdinLines) { `$psi.RedirectStandardInput = `$true }
+        `$psi.StandardOutputEncoding = `$enc
+        `$psi.StandardErrorEncoding  = `$enc
         `$proc = New-Object System.Diagnostics.Process
         `$pRef = `$proc
         `$proc.StartInfo = `$psi
         `$proc.Start() | Out-Null
+        if (`$null -ne `$stdinLines) {
+            foreach (`$sl in `$stdinLines) { `$proc.StandardInput.WriteLine(`$sl) }
+            `$proc.StandardInput.Close()
+        }
         `$dl = (Get-Date).AddMinutes(`$timeoutMinutes)
+        `$prevLine = `$null
         while (-not `$proc.StandardOutput.EndOfStream) {
+            if (IRS-StopRequested) {
+                IRS-Log "Arret demande — arret du processus." "warn"
+                try { `$proc.Kill() } catch {}
+                `$script:IRS_LastExit = -2
+                return
+            }
             if ((Get-Date) -gt `$dl) {
                 IRS-Log "TIMEOUT (`$timeoutMinutes min)." "error"
                 try { `$proc.Kill() } catch {}
@@ -1102,7 +1256,12 @@ function IRS-RunCmd { param(`$exe, `$cmdArgs)
                 return
             }
             `$raw = `$proc.StandardOutput.ReadLine()
-            if (-not [string]::IsNullOrWhiteSpace(`$raw)) { IRS-Log `$raw.Trim() }
+            if (`$null -ne `$raw) { `$raw = `$raw.Replace([char]0, '') }
+            if (-not [string]::IsNullOrWhiteSpace(`$raw)) {
+                `$t = `$raw.Trim()
+                if (`$quietProgress -and `$t -match '\d+\s*%') { continue }
+                if (`$t -ne `$prevLine) { IRS-Log `$t; `$prevLine = `$t }
+            }
         }
         `$proc.WaitForExit(60000) | Out-Null
         `$errRaw = `$proc.StandardError.ReadToEnd()
@@ -1123,10 +1282,12 @@ function IRS-RunCmd { param(`$exe, `$cmdArgs)
 }
 
 try {
+    [WinMedic.Power]::KeepAwake()
     $blockCode
 } catch {
     IRS-Log "ERREUR : `$(`$_.Exception.Message)" "error"
 } finally {
+    try { [WinMedic.Power]::AllowSleep() } catch {}
     try { "" | Out-File -FilePath `$sentinelFile -Encoding UTF8 } catch {}
 }
 "@
@@ -1137,13 +1298,30 @@ try {
     $script:tw2_Sentinel = $indivSentinel
     $script:tw2_PS = $ps2
     $script:tw2_RS = $runspace2
+    $script:tw2_GraceTicks = 0
 
     $timerW2 = New-Object System.Windows.Forms.Timer
     $timerW2.Interval = 600
     $timerW2.Add_Tick({
             param($sender, $e)
             if ([string]::IsNullOrEmpty($script:tw2_Sentinel)) { return }
-            if (-not (Test-Path $script:tw2_Sentinel)) { return }
+
+            $sentinelReady = Test-Path $script:tw2_Sentinel
+
+            # Filet de securite (comme la sequence auto) : detecter aussi la fin
+            # reelle du runspace pour ne jamais rester bloque "en cours".
+            $psEnded = $false
+            try {
+                $st = [string]$script:tw2_PS.InvocationStateInfo.State
+                $psEnded = $st -in @("Completed", "Failed", "Stopped", "Disconnected")
+            }
+            catch { $psEnded = $true }
+
+            if (-not $sentinelReady -and -not $psEnded) { $script:tw2_GraceTicks = 0; return }
+            if (-not $sentinelReady) {
+                $script:tw2_GraceTicks++
+                if ($script:tw2_GraceTicks -lt 4) { return }
+            }
 
             $sender.Stop(); $sender.Dispose()
             $timerSpinner.Stop()
@@ -1153,10 +1331,20 @@ try {
             try { $script:tw2_RS.Close() } catch {}
             try { $script:tw2_RS.Dispose() } catch {}
             Remove-Item $script:tw2_Sentinel -Force -ErrorAction SilentlyContinue
+            try { Remove-Item $script:indivStopFile -Force -ErrorAction SilentlyContinue } catch {}
 
-            $lblStep.Text = "Operation terminee."
+            $btnStopIndiv.Visible = $false
             Lock-UI $false
-            Set-Status "Operation terminee" "ok"
+
+            if ($sentinelReady) {
+                $lblStep.Text = "Operation terminee."
+                Set-Status "Operation terminee" "ok"
+            }
+            else {
+                Write-Log "ERREUR : l'operation s'est interrompue de maniere inattendue." "error"
+                $lblStep.Text = "Operation interrompue."
+                Set-Status "Operation interrompue — voir le journal" "error"
+            }
         })
     $timerW2.Start()
 }
@@ -1167,11 +1355,12 @@ try {
 $btnCHK.Add_Click({
         Set-Status "CHKDSK diagnostic..." "warn"
         Run-IndivOp "CHKDSK — Diagnostic C: (lecture seule)" {
-            $out = & chkdsk C: 2>&1 | Out-String
-            foreach ($line in ($out -split "`n")) {
-                if (-not [string]::IsNullOrWhiteSpace($line)) { IRS-Log $line.Trim() }
-            }
-            IRS-Log "OK  CHKDSK termine." "ok"
+            # Streame en direct (progression "%" filtree) et annulable via le bouton ARRETER.
+            IRS-RunCmd "chkdsk.exe" "C:" $oemCP $true
+            $x = $script:IRS_LastExit
+            if ($x -eq 0) { IRS-Log "OK  CHKDSK termine." "ok" }
+            elseif ($x -eq -2) { IRS-Log "CHKDSK interrompu par l'utilisateur." "warn" }
+            else { IRS-Log "ERREUR CHKDSK code $x." "error" }
         }
     })
 
@@ -1184,11 +1373,15 @@ $btnCHKRepair.Add_Click({
         if ($res -eq [System.Windows.Forms.DialogResult]::Yes) {
             Set-Status "CHKDSK planification..." "warn"
             Run-IndivOp "CHKDSK — Planification reparation C:" {
-                $out = & chkdsk C: /f /r 2>&1 | Out-String
-                foreach ($line in ($out -split "`n")) {
-                    if (-not [string]::IsNullOrWhiteSpace($line)) { IRS-Log $line.Trim() }
-                }
-                IRS-Log "OK  CHKDSK planifie — Redemarrez pour lancer." "ok"
+                # C: ne peut pas etre verrouille : chkdsk demande "planifier au prochain
+                # demarrage ? (O/N)" et ATTEND une saisie. La reponse est envoyee via stdin
+                # ("O" = Oui FR, "Y" = Yes EN) pour ne pas bloquer ; sortie streamee en
+                # direct (progression "%" filtree) et annulable via le bouton ARRETER.
+                IRS-RunCmd "chkdsk.exe" "C: /f /r" $oemCP $true @("O", "Y")
+                $x = $script:IRS_LastExit
+                if ($x -eq 0) { IRS-Log "OK  CHKDSK planifie — Redemarrez pour lancer." "ok" }
+                elseif ($x -eq -2) { IRS-Log "CHKDSK interrompu par l'utilisateur." "warn" }
+                else { IRS-Log "CHKDSK termine (code $x) — un redemarrage peut etre requis." "warn" }
             }
         }
     })
@@ -1217,7 +1410,7 @@ $btnDISM.Add_Click({
 $btnSFC.Add_Click({
         Set-Status "SFC /scannow..." "warn"
         Run-IndivOp "SFC — Verification fichiers systeme" {
-            IRS-RunCmd "sfc.exe" "/scannow"
+            IRS-RunCmd "sfc.exe" "/scannow" ([System.Text.Encoding]::Unicode) $true
             $x = $script:IRS_LastExit
             if ($x -eq 0) { IRS-Log "OK  SFC termine." "ok" }
             else { IRS-Log "ERREUR SFC code $x." "error" }
@@ -1267,12 +1460,16 @@ $form.Add_FormClosing({ param($s, $e)
             if (-not [string]::IsNullOrEmpty($script:stopFile)) {
                 try { "" | Out-File -FilePath $script:stopFile -Encoding UTF8 -ErrorAction SilentlyContinue } catch {}
             }
+            if (-not [string]::IsNullOrEmpty($script:indivStopFile)) {
+                try { "" | Out-File -FilePath $script:indivStopFile -Encoding UTF8 -ErrorAction SilentlyContinue } catch {}
+            }
         }
         if ($null -ne $script:mountedISOPath -and $script:mountedISOPath -ne "") {
             try { Dismount-DiskImage -ImagePath $script:mountedISOPath -ErrorAction SilentlyContinue | Out-Null } catch {}
         }
-        try { Remove-Item $script:sentinelFile -Force -ErrorAction SilentlyContinue } catch {}
-        try { Remove-Item $script:stopFile     -Force -ErrorAction SilentlyContinue } catch {}
+        try { Remove-Item $script:sentinelFile  -Force -ErrorAction SilentlyContinue } catch {}
+        try { Remove-Item $script:stopFile      -Force -ErrorAction SilentlyContinue } catch {}
+        try { Remove-Item $script:indivStopFile -Force -ErrorAction SilentlyContinue } catch {}
         $timerClock.Stop(); $timerSpinner.Stop()
         $toolTip.Dispose()
     })
@@ -1291,7 +1488,7 @@ $form.Add_Shown({
         catch { $lblSysInfo.Text = "Informations systeme indisponibles" }
 
         Write-Log "======================================" "title"
-        Write-Log "  WINMEDIC  v1.0.0" "title"
+        Write-Log "  WINMEDIC  v1.2.0" "title"
         Write-Log "  Assistant Reparation Windows" "title"
         Write-Log "  © ofbridge_lab" "title"
         Write-Log "======================================" "title"
@@ -1299,25 +1496,58 @@ $form.Add_Shown({
         Write-Log "Verification connexion Internet..." "info"
         Set-Status "Verification connexion..." "warn"
 
-        $online = Test-Connection -ComputerName 8.8.8.8 -Count 1 -Quiet -ErrorAction SilentlyContinue
-        if (-not $online) { $online = Test-Connection -ComputerName 1.1.1.1 -Count 1 -Quiet -ErrorAction SilentlyContinue }
+        # Le ping s'execute dans un runspace de fond : la fenetre reste reactive
+        # meme hors-ligne (sinon les timeouts de Test-Connection gelaient l'UI).
+        $script:connResult = [hashtable]::Synchronized(@{ Done = $false; Online = $false })
+        $script:connRs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $script:connRs.ApartmentState = "STA"; $script:connRs.Open()
+        $script:connRs.SessionStateProxy.SetVariable("connResult", $script:connResult)
+        $script:connPs = [System.Management.Automation.PowerShell]::Create()
+        $script:connPs.Runspace = $script:connRs
+        $script:connPs.AddScript({
+                $ok = $false
+                try {
+                    $ping = New-Object System.Net.NetworkInformation.Ping
+                    foreach ($h in @("8.8.8.8", "1.1.1.1")) {
+                        try {
+                            if ($ping.Send($h, 1500).Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $ok = $true; break }
+                        }
+                        catch {}
+                    }
+                }
+                catch {}
+                $connResult.Online = $ok
+                $connResult.Done = $true
+            }) | Out-Null
+        $script:connPs.BeginInvoke() | Out-Null
 
-        if ($online) {
-            Write-Log "OK  Connexion Internet — Mode Online actif." "ok"
-            $lblStatus.Text = "OK  Pret — Reparation via Windows Update disponible"
-            $lblStatus.ForeColor = $clrGreen
-            $btnAuto.BackColor = [System.Drawing.Color]::FromArgb(0, 50, 30)
-            Set-Status "En ligne — Windows Update disponible" "ok"
-        }
-        else {
-            Write-Log "WARN  Pas de connexion — Mode ISO requis." "warn"
-            $lblStatus.Text = "WARN  Hors-ligne — Reparation via ISO requise"
-            $lblStatus.ForeColor = $clrAmber
-            $cbForceISO.Checked = $true
-            $btnAuto.BackColor = [System.Drawing.Color]::FromArgb(50, 25, 0)
-            Set-Status "Hors-ligne — ISO requis" "warn"
-        }
-        $btnAuto.Enabled = $true
+        $timerConn = New-Object System.Windows.Forms.Timer
+        $timerConn.Interval = 150
+        $timerConn.Add_Tick({
+                param($sender, $e)
+                if (-not $script:connResult.Done) { return }
+                $sender.Stop(); $sender.Dispose()
+                try { $script:connPs.Dispose() } catch {}
+                try { $script:connRs.Dispose() } catch {}
+
+                if ($script:connResult.Online) {
+                    Write-Log "OK  Connexion Internet — Mode Online actif." "ok"
+                    $lblStatus.Text = "OK  Pret — Reparation via Windows Update disponible"
+                    $lblStatus.ForeColor = $clrGreen
+                    $btnAuto.BackColor = [System.Drawing.Color]::FromArgb(0, 50, 30)
+                    Set-Status "En ligne — Windows Update disponible" "ok"
+                }
+                else {
+                    Write-Log "WARN  Pas de connexion — Mode ISO requis." "warn"
+                    $lblStatus.Text = "WARN  Hors-ligne — Reparation via ISO requise"
+                    $lblStatus.ForeColor = $clrAmber
+                    $cbForceISO.Checked = $true
+                    $btnAuto.BackColor = [System.Drawing.Color]::FromArgb(50, 25, 0)
+                    Set-Status "Hors-ligne — ISO requis" "warn"
+                }
+                $btnAuto.Enabled = $true
+            })
+        $timerConn.Start()
     })
 
 # ============================================================
