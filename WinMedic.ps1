@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     WinMedic — Assistant Réparation Windows Pro
@@ -7,12 +7,18 @@
     Page 1 : Séquence automatique 4 étapes.
     Page 2 : Outils individuels.
 .NOTES
-    Version : 1.2.0
-    Date    : 2026-08-09
+    Version : 1.2.1
+    Date    : 2026-09-13
     Auteur  : © ofbridge_lab
     Basé sur AssistantReparationWindows v2.8.2 (version stable)
 
     Historique des versions :
+
+    v1.2.1
+      - Corrige un plantage bloquant (toutes les fonctions échouaient en
+        code -999) : la suppression des octets nuls utilisait un appel
+        .Replace invalide à l'exécution.
+      - Rétablit le BOM UTF-8 (accents corrects, script exécutable en PS 5.1).
 
     v1.2.0
       - Anti-veille : le système ET l'écran restent allumés pendant une
@@ -205,7 +211,7 @@ $lblTitle.AutoSize = $true
 $pnlHeader.Controls.Add($lblTitle)
 
 $lblVersion = New-Object System.Windows.Forms.Label
-$lblVersion.Text = "v1.2.0  |  Assistant Reparation Windows"
+$lblVersion.Text = "v1.2.1  |  Assistant Reparation Windows"
 $lblVersion.Font = $fntSmall
 $lblVersion.ForeColor = $clrTextDim
 $lblVersion.Location = New-Object System.Drawing.Point(17, 34)
@@ -900,7 +906,7 @@ $btnAuto.Add_Click({
                                 return
                             }
                             $raw = $proc.StandardOutput.ReadLine()
-                            if ($null -ne $raw) { $raw = $raw.Replace([char]0, '') }
+                            if ($null -ne $raw) { $raw = $raw.Replace(([char]0).ToString(), '') }
                             if (-not [string]::IsNullOrWhiteSpace($raw)) {
                                 $t = $raw.Trim()
                                 # Mode silencieux (SFC) : ignore les lignes de progression "N %"
@@ -1256,7 +1262,7 @@ function IRS-RunCmd { param(`$exe, `$cmdArgs, `$enc = `$oemCP, [bool]`$quietProg
                 return
             }
             `$raw = `$proc.StandardOutput.ReadLine()
-            if (`$null -ne `$raw) { `$raw = `$raw.Replace([char]0, '') }
+            if (`$null -ne `$raw) { `$raw = `$raw.Replace(([char]0).ToString(), '') }
             if (-not [string]::IsNullOrWhiteSpace(`$raw)) {
                 `$t = `$raw.Trim()
                 if (`$quietProgress -and `$t -match '\d+\s*%') { continue }
@@ -1488,7 +1494,7 @@ $form.Add_Shown({
         catch { $lblSysInfo.Text = "Informations systeme indisponibles" }
 
         Write-Log "======================================" "title"
-        Write-Log "  WINMEDIC  v1.2.0" "title"
+        Write-Log "  WINMEDIC  v1.2.1" "title"
         Write-Log "  Assistant Reparation Windows" "title"
         Write-Log "  © ofbridge_lab" "title"
         Write-Log "======================================" "title"
