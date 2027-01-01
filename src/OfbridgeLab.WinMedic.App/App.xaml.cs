@@ -19,6 +19,9 @@ namespace OfbridgeLab.WinMedic.App
     /// </summary>
     public partial class App : Application
     {
+#if EXE_UNIQUE
+        static App() { SingleFile.Install(); }   // avant tout type du moteur ou de la bibliothèque OLDS
+#endif
         public static string AppDirectory { get { return AppDomain.CurrentDomain.BaseDirectory; } }
         public static string Version { get { return typeof(App).Assembly.GetName().Version.ToString(3); } }
         public static ThemeManager Theme { get; private set; }

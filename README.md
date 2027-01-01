@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version_.NET-0.1.4-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Version .NET 0.1.4"></a>
+  <a href="https://github.com/ofbridge-lab/WinMedic/releases/latest"><img src="https://img.shields.io/github/v/release/ofbridge-lab/WinMedic?style=flat-square&labelColor=0B0C14&color=00D4FF&label=version" alt="Dernière version"></a>
   <a href="#️-prérequis"><img src="https://img.shields.io/badge/platform-Windows-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Plateforme Windows"></a>
   <a href="#️-prérequis"><img src="https://img.shields.io/badge/.NET_Framework-4.8-0B0C14?style=flat-square&labelColor=0B0C14&color=7B4FFF" alt=".NET Framework 4.8"></a>
   <a href="#-licence"><img src="https://img.shields.io/badge/licence-GPL_v3_%2F_commerciale-0B0C14?style=flat-square&labelColor=0B0C14&color=41B375" alt="Licence GPL v3 ou commerciale"></a>
@@ -135,12 +135,14 @@ Thème clair, sombre, ou celui de Windows.
 
 ## 📦 Installation
 
-WinMedic est portable, sans installation.
+WinMedic est portable : un seul fichier, sans installation.
 
-- **Version .NET 0.1.4** : pas encore dans les téléchargements, à compiler depuis les sources (ci-dessous).
-- **Version PowerShell 1.2.1** : en téléchargement dans la [dernière release](https://github.com/ofbridge-lab/WinMedic/releases/latest).
+1. Télécharge `WinMedic.exe` depuis la [dernière release](https://github.com/ofbridge-lab/WinMedic/releases/latest).
+2. Pose-le sur ta clé ou sur le PC, puis lance-le.
 
-**Compiler la version .NET**, avec le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) :
+L'exe n'est pas signé : Windows SmartScreen peut afficher un avertissement au premier lancement. L'empreinte SHA-256 du fichier est indiquée dans la release.
+
+**Compiler depuis les sources**, avec le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) :
 
 ```powershell
 git clone https://github.com/ofbridge-lab/WinMedic.git
@@ -149,7 +151,7 @@ dotnet build WinMedic.NET.sln
 .\tools\Publier.ps1
 ```
 
-`Publier.ps1` lance les 54 tests, puis crée le dossier portable `dist\WinMedic_NET_<version>\`. Copie le dossier entier : `WinMedic.exe` a besoin des `.dll` placées à côté.
+`Publier.ps1` lance les 54 tests, puis crée `WinMedic.exe` dans `dist\WinMedic_NET_<version>\`.
 
 Pour voir l'interface sans rien exécuter : `WinMedic.exe --apercu`.
 

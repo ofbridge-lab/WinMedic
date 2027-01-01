@@ -24,4 +24,16 @@
     <Resource Include="WinMedic.png" />
   </ItemGroup>
 
+  <!-- Exe unique pour la distribution (Publier.ps1) : .dll du moteur et de la bibliothèque OLDS, et licences, incorporées. -->
+  <PropertyGroup Condition="'$(ExeUnique)' == 'true'">
+    <DefineConstants>$(DefineConstants);EXE_UNIQUE</DefineConstants>
+  </PropertyGroup>
+  <Target Name="IncorporerDll" AfterTargets="ResolveAssemblyReferences" Condition="'$(ExeUnique)' == 'true'">
+    <ItemGroup>
+      <DllIncorporee Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
+      <EmbeddedResource Include="@(DllIncorporee)" LogicalName="%(Filename).dll" />
+      <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\THIRD_PARTY_LICENSES.txt" LogicalName="THIRD_PARTY_LICENSES.txt" Condition="Exists('$(MSBuildThisFileDirectory)..\..\THIRD_PARTY_LICENSES.txt')" />
+    </ItemGroup>
+  </Target>
+
 </Project>

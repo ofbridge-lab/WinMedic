@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 — 1er janvier 2027
+
+Première version C# / WPF publiée, entièrement refaite à partir de la version PowerShell.
+
+- Un seul fichier `WinMedic.exe` : moteur et composants graphiques intégrés.
+- Mise à jour possible par-dessus une ancienne version, depuis TechfiXhub ou à la main.
+- Regroupe les changements des versions 0.1.0 à 0.1.4 ci-dessous.
+
 ## .NET 0.1.4 — 1er janvier 2027
 
 - « Réparation guidée » devient « Réparation automatique » : un clic lance toute la séquence.
