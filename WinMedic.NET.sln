@@ -1,0 +1,52 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{987EE427-E21C-486F-BA96-7AF270E7C7C7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfbridgeLab.WinMedic.Engine", "src\OfbridgeLab.WinMedic.Engine\OfbridgeLab.WinMedic.Engine.csproj", "{B391B475-34C5-4DD3-9C3D-5654A1260AED}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfbridgeLab.WinMedic.App", "src\OfbridgeLab.WinMedic.App\OfbridgeLab.WinMedic.App.csproj", "{35616B42-D74F-4CA9-8270-573696E2AB76}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E3CA5CA4-055A-4572-9604-37983996421F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfbridgeLab.WinMedic.Engine.Tests", "tests\OfbridgeLab.WinMedic.Engine.Tests\OfbridgeLab.WinMedic.Engine.Tests.csproj", "{E81F706E-ED88-4158-B28F-2A3CD30FA352}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "olds", "olds", "{FA585D15-FE95-4087-8DEB-11479E833968}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfbridgeLab.Olds.Wpf", "olds\OfbridgeLab.Olds.Wpf\OfbridgeLab.Olds.Wpf.csproj", "{EBFBE647-64CD-40F7-9802-BF5D7D0DA350}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B391B475-34C5-4DD3-9C3D-5654A1260AED}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B391B475-34C5-4DD3-9C3D-5654A1260AED}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B391B475-34C5-4DD3-9C3D-5654A1260AED}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B391B475-34C5-4DD3-9C3D-5654A1260AED}.Release|Any CPU.Build.0 = Release|Any CPU
+		{35616B42-D74F-4CA9-8270-573696E2AB76}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{35616B42-D74F-4CA9-8270-573696E2AB76}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{35616B42-D74F-4CA9-8270-573696E2AB76}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{35616B42-D74F-4CA9-8270-573696E2AB76}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E81F706E-ED88-4158-B28F-2A3CD30FA352}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E81F706E-ED88-4158-B28F-2A3CD30FA352}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E81F706E-ED88-4158-B28F-2A3CD30FA352}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E81F706E-ED88-4158-B28F-2A3CD30FA352}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EBFBE647-64CD-40F7-9802-BF5D7D0DA350}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EBFBE647-64CD-40F7-9802-BF5D7D0DA350}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EBFBE647-64CD-40F7-9802-BF5D7D0DA350}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EBFBE647-64CD-40F7-9802-BF5D7D0DA350}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B391B475-34C5-4DD3-9C3D-5654A1260AED} = {987EE427-E21C-486F-BA96-7AF270E7C7C7}
+		{35616B42-D74F-4CA9-8270-573696E2AB76} = {987EE427-E21C-486F-BA96-7AF270E7C7C7}
+		{E81F706E-ED88-4158-B28F-2A3CD30FA352} = {E3CA5CA4-055A-4572-9604-37983996421F}
+		{EBFBE647-64CD-40F7-9802-BF5D7D0DA350} = {FA585D15-FE95-4087-8DEB-11479E833968}
+	EndGlobalSection
+EndGlobal

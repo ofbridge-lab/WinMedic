@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- LE VISAGE : WPF, charte OLDS 1.3.1 via la bibliothèque commune du design system (OfbridgeLab.Olds.Wpf).
+       Ne décide rien : commandes, séquence et interprétation viennent du moteur. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>WinMedic</AssemblyName>
+    <RootNamespace>OfbridgeLab.WinMedic.App</RootNamespace>
+    <ApplicationIcon>WinMedic.ico</ApplicationIcon>
+    <!-- asInvoker + relance en administrateur au démarrage (comme le script) : l'aperçu et la capture de recette tournent sans élévation. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OfbridgeLab.WinMedic.Engine\OfbridgeLab.WinMedic.Engine.csproj" />
+    <ProjectReference Include="$(OldsWpfProject)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="WinMedic.ico" />
+    <Resource Include="WinMedic.png" />
+  </ItemGroup>
+
+</Project>

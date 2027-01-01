@@ -7,12 +7,53 @@
     Page 1 : Séquence automatique 4 étapes.
     Page 2 : Outils individuels.
 .NOTES
-    Version : 1.2.1
-    Date    : 2026-09-13
+    Version : 1.3.0
+    Date    : 2026-09-29
     Auteur  : © ofbridge_lab
     Basé sur AssistantReparationWindows v2.8.2 (version stable)
 
     Historique des versions :
+
+    v1.3.0
+      - Lecteur et dossier système détectés automatiquement
+        ($env:SystemDrive / $env:SystemRoot) au lieu de C: et
+        C:\Windows\System32 écrits en dur.
+      - Séquence auto : si CHKDSK signale une erreur, le technicien choisit
+        de continuer vers DISM/SFC ou d'arrêter (plus d'enchaînement aveugle).
+      - CHKDSK : codes de retour interprétés (2 = nettoyage mineur,
+        3 = erreurs détectées → réparation /f /r conseillée).
+      - Mode ISO : prise en charge de install.esd en plus de install.wim ;
+        sélection automatique de l'index correspondant à l'édition installée
+        (Home / Pro...) au lieu de l'index 1 ; avertissement si le build de
+        l'ISO diffère du Windows installé.
+      - Journal : précise que /Online répare le Windows démarré, l'ISO ne
+        servant que de source de fichiers.
+      - DISM ScanHealth : le message « aucun problème » (trompeur, le code 0
+        ne garantit pas l'absence de corruption) devient « terminé ».
+      - Correctif : la boîte « erreur CHKDSK » est affichée par le timer de
+        surveillance (thread UI) et non plus via Invoke depuis le runspace,
+        ce qui figeait l'interface.
+      - SFC / CHKDSK : pourcentage d'avancement affiché sur la ligne d'étape
+        (séquence auto) ou dans la barre d'état (outils individuels) ;
+        « en cours depuis N min » tant que l'outil n'écrit rien (SFC).
+      - Correctif : lecture asynchrone de la sortie des outils. SFC n'écrit
+        rien avant la fin quand il est redirigé : ARRÊTER et le timeout
+        étaient sans effet pendant tout SFC.
+      - Correctif : fermer WinMedic pendant une opération arrête vraiment
+        SFC / CHKDSK / DISM (le fichier stop était supprimé aussitôt créé,
+        laissant l'outil et WinMedic tourner sans fenêtre).
+      - SFC : verdict lu dans le message final (FR/EN) car son code de retour
+        est 0 même quand des fichiers corrompus ne sont pas réparés. Nouveaux
+        états dans le rapport : « OK (fichiers réparés) », « Fichiers non
+        réparables », « Non exécuté (redémarrer) ».
+      - Fin de séquence : « arrêtée » (ARRÊTER ou refus après erreur CHKDSK)
+        n'affiche plus « terminée — redémarrage recommandé » ; si des étapes
+        ont échoué, message d'avertissement + nombre d'étapes en échec.
+      - DISM : lignes de progression « [==== 64 % ====] » retirées du journal
+        (pourcentage sur la ligne d'étape / barre d'état).
+      - DISM : code 3010 (redémarrage requis) reconnu comme -2146498554.
+      - Correctif : « Réparer le disque » en console UTF-8 (chcp 65001) —
+        un BOM précédait la réponse « O » envoyée à CHKDSK, qui la refusait.
 
     v1.2.1
       - Corrige un plantage bloquant (toutes les fonctions échouaient en
@@ -211,7 +252,7 @@ $lblTitle.AutoSize = $true
 $pnlHeader.Controls.Add($lblTitle)
 
 $lblVersion = New-Object System.Windows.Forms.Label
-$lblVersion.Text = "v1.2.1  |  Assistant Reparation Windows"
+$lblVersion.Text = "v1.3.0  |  Assistant Reparation Windows"
 $lblVersion.Font = $fntSmall
 $lblVersion.ForeColor = $clrTextDim
 $lblVersion.Location = New-Object System.Drawing.Point(17, 34)
@@ -529,10 +570,19 @@ function Show-Report {
         if ($script:stepResults.ContainsKey($step)) {
             $r = $script:stepResults[$step]
             if ($r.Ok) {
-                $icon = "[OK]"; $status = "OK"
+                $icon = "[OK]"; $status = if ($r.Code -eq 9000) { "OK (fichiers repares)" } else { "OK" }
             }
-            elseif ($r.Code -eq -2146498554) {
+            elseif ($r.Code -eq -2146498554 -or $r.Code -eq 3010) {
                 $icon = "[>>]"; $status = "Redemarrage requis"
+            }
+            elseif ($step -eq "CHKDSK" -and $r.Code -eq 3) {
+                $icon = "[!!]"; $status = "Erreurs disque detectees"
+            }
+            elseif ($step -eq "SFC" -and $r.Code -eq 9001) {
+                $icon = "[!!]"; $status = "Fichiers non reparables"
+            }
+            elseif ($step -eq "SFC" -and $r.Code -eq 9002) {
+                $icon = "[!!]"; $status = "Non execute (redemarrer)"
             }
             else {
                 $icon = "[!!]"; $status = "Erreur $($r.Code)"
@@ -812,6 +862,10 @@ $btnAuto.Add_Click({
         $RS_G = $clrGreen; $RS_A = $clrAmber; $RS_R = $clrRed
         $RS_Ac = $clrAccent; $RS_T = $clrText; $RS_B = $clrBorder
         $RS_Step = $lblStep
+        # Question posee par le runspace (erreur CHKDSK) : affichee par timerWatch sur le thread UI.
+        # Ne PAS afficher de MessageBox via Control.Invoke depuis le runspace : l'UI gele.
+        $script:tw_Ask = [hashtable]::Synchronized(@{ Pending = $false; Msg = ""; Title = ""; Answer = $null; Declined = $false })
+        $RS_Ask = $script:tw_Ask
 
         $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
         $runspace.ApartmentState = "STA"
@@ -826,6 +880,7 @@ $btnAuto.Add_Click({
             clrGreen = $RS_G; clrAmber = $RS_A; clrRed = $RS_R
             clrAccent = $RS_Ac; clrText = $RS_T; clrBorder = $RS_B
             lblStep = $RS_Step
+            askBox = $RS_Ask
         }
         foreach ($kv in $varMap.GetEnumerator()) {
             $runspace.SessionStateProxy.SetVariable($kv.Key, $kv.Value)
@@ -863,7 +918,15 @@ $btnAuto.Add_Click({
 
                 function RS-Step {
                     param($msg)
+                    $script:RS_StepBase = $msg
                     $lblStep.Invoke([Action] { $lblStep.Text = "[ >... ] $msg" })
+                }
+
+                # Avancement (SFC / CHKDSK en mode silencieux) affiche sur la ligne d'etape
+                function RS-Progress {
+                    param($info)
+                    $txt = "[ >... ] $($script:RS_StepBase) — $info"
+                    $lblStep.Invoke([Action] { $lblStep.Text = $txt })
                 }
 
                 $results = @{}
@@ -875,6 +938,7 @@ $btnAuto.Add_Click({
                 function RS-RunCmd {
                     param($exe, $cmdArgs, $enc = $oemCP, [bool]$quietProgress = $false)
                     $script:RS_LastExit = -999
+                    $script:RS_Out = New-Object System.Text.StringBuilder   # sortie hors "%" (verdict SFC)
                     $pRef = $null
                     try {
                         $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -891,8 +955,12 @@ $btnAuto.Add_Click({
                         $proc.StartInfo = $psi
                         $proc.Start() | Out-Null
                         $dl = (Get-Date).AddMinutes($timeoutMinutes)
-                        $prevLine = $null
-                        while (-not $proc.StandardOutput.EndOfStream) {
+                        $prevLine = $null; $prevPct = $null
+                        $t0 = Get-Date; $lastBeat = $t0
+                        # Lecture asynchrone : SFC n'ecrit rien avant la fin quand sa sortie est
+                        # redirigee ; un ReadLine() bloquant empechait alors ARRETER et le timeout.
+                        $task = $null
+                        while ($true) {
                             if (RS-StopRequested) {
                                 RS-Log "Arret demande — arret du processus." "warn"
                                 try { $proc.Kill() } catch {}
@@ -905,13 +973,29 @@ $btnAuto.Add_Click({
                                 $script:RS_LastExit = -1
                                 return
                             }
-                            $raw = $proc.StandardOutput.ReadLine()
-                            if ($null -ne $raw) { $raw = $raw.Replace(([char]0).ToString(), '') }
+                            if ($null -eq $task) { $task = $proc.StandardOutput.ReadLineAsync() }
+                            if (-not $task.Wait(500)) {
+                                # Aucune sortie : signe de vie (duree ecoulee) tant qu'aucun % n'a ete recu
+                                if ($quietProgress -and $null -eq $prevPct -and ((Get-Date) - $lastBeat).TotalSeconds -ge 15) {
+                                    $lastBeat = Get-Date
+                                    RS-Progress ("en cours depuis {0} min" -f [int][math]::Floor(((Get-Date) - $t0).TotalMinutes))
+                                }
+                                continue
+                            }
+                            $raw = $task.Result; $task = $null
+                            if ($null -eq $raw) { break }   # fin du flux
+                            $raw = $raw.Replace(([char]0).ToString(), '')
                             if (-not [string]::IsNullOrWhiteSpace($raw)) {
                                 $t = $raw.Trim()
-                                # Mode silencieux (SFC) : ignore les lignes de progression "N %"
-                                if ($quietProgress -and $t -match '\d+\s*%') { continue }
-                                if ($t -ne $prevLine) { RS-Log $t; $prevLine = $t }
+                                # Mode silencieux (SFC/CHKDSK) : lignes "N %" hors journal, affichees sur la ligne d'etape
+                                # (dernier % de la ligne = total pour chkdsk "Etape : x % ; Total : y %")
+                                if ($quietProgress -and $t -match '\d+\s*%') {
+                                    $ms = [regex]::Matches($t, '(\d+(?:[.,]\d+)?)\s*%')
+                                    $pct = $ms[$ms.Count - 1].Groups[1].Value
+                                    if ($pct -ne $prevPct) { RS-Progress "$pct %"; $prevPct = $pct }
+                                    continue
+                                }
+                                if ($t -ne $prevLine) { RS-Log $t; $prevLine = $t; [void]$script:RS_Out.AppendLine($t) }
                             }
                         }
                         $proc.WaitForExit(60000) | Out-Null
@@ -934,26 +1018,76 @@ $btnAuto.Add_Click({
                     }
                 }
 
-                $REBOOT_CODE = -2146498554
+                # DISM : -2146498554 (0x800F0806) et 3010 = redemarrage requis
+                $REBOOT_CODES = @(-2146498554, 3010)
+
+                # SFC renvoie 0 meme s'il n'a pas pu tout reparer : le verdict est lu dans son
+                # message final (FR/EN ; '.' = lettre accentuee ou apostrophe typographique).
+                function RS-SfcVerdict {
+                    param($text)
+                    if ($text -match 'unable to fix|pas pu en r.parer|pas pu r.parer') { return "unrepaired" }
+                    if ($text -match 'repair pending|r.paration du syst.me est en attente') { return "pending" }
+                    if ($text -match 'could not perform|could not start|pas pu effectuer|pas pu d.marrer') { return "failed" }
+                    if ($text -match 'successfully repaired|les a r.par.s') { return "repaired" }
+                    if ($text -match 'did not find any integrity|aucune violation') { return "clean" }
+                    return "unknown"
+                }
 
                 try {
                     [WinMedic.Power]::KeepAwake()
                     if (RS-StopRequested) { return }
-                    RS-Log ""; RS-Log "[ ETAPE 0 ] Verification C:\Windows\System32" "title"
-                    if (-not (Test-Path "C:\Windows\System32")) {
-                        RS-Log "ERREUR : C:\Windows\System32 introuvable. Abandon." "error"; return
+                    # Lecteur / dossier du Windows DEMARRE (pas forcement C:)
+                    $sysDrive = if ($env:SystemDrive) { $env:SystemDrive } else { "C:" }
+                    $sysRoot  = if ($env:SystemRoot)  { $env:SystemRoot }  else { "$sysDrive\Windows" }
+                    $sys32    = Join-Path $sysRoot "System32"
+                    RS-Log ""; RS-Log "[ ETAPE 0 ] Verification $sys32" "title"
+                    if (-not (Test-Path $sys32)) {
+                        RS-Log "ERREUR : $sys32 introuvable. Abandon." "error"; return
                     }
-                    RS-Log "OK  C:\Windows\System32 trouve." "ok"
+                    RS-Log "OK  $sys32 trouve (Windows sur $sysDrive)." "ok"
 
                     if (RS-StopRequested) { return }
-                    RS-Log ""; RS-Log "[ ETAPE 1 ] CHKDSK — Diagnostic C: (lecture seule)" "title"
+                    RS-Log ""; RS-Log "[ ETAPE 1 ] CHKDSK — Diagnostic $sysDrive (lecture seule)" "title"
                     RS-Step "Etape 1/4 — CHKDSK (diagnostic disque)"
-                    RS-RunCmd "chkdsk.exe" "C:" $oemCP $true
+                    RS-RunCmd "chkdsk.exe" $sysDrive $oemCP $true
                     $chkX = $script:RS_LastExit
-                    RS-Record "CHKDSK" ($chkX -eq 0) $chkX
-                    if ($chkX -eq 0) { RS-Log "OK  CHKDSK termine." "ok" }
+                    # Codes chkdsk : 0 = OK, 2 = nettoyage mineur, 3 = erreurs detectees (sans /f)
+                    RS-Record "CHKDSK" ($chkX -eq 0 -or $chkX -eq 2) $chkX
+                    if ($chkX -eq 0) { RS-Log "OK  CHKDSK termine, aucune erreur." "ok" }
+                    elseif ($chkX -eq 2) { RS-Log "OK  CHKDSK termine (nettoyage mineur possible, pas d'erreur de fichiers)." "ok" }
                     elseif ($chkX -eq -2) { RS-Log "CHKDSK interrompu." "warn" }
-                    else { RS-Log "ERREUR CHKDSK code $chkX." "error" }
+                    else {
+                        $chkWhy = switch ($chkX) {
+                            3       { "Des erreurs du systeme de fichiers ont ete detectees.`nConseil : planifier CHKDSK /f /r (page Outils) et redemarrer AVANT de reparer Windows." }
+                            -1      { "CHKDSK a depasse le delai maximum (timeout)." }
+                            default { "CHKDSK n'a pas pu verifier le disque (code $chkX)." }
+                        }
+                        RS-Log "ERREUR CHKDSK code $chkX." "error"
+                        foreach ($l in ($chkWhy -split "`n")) { RS-Log $l "warn" }
+
+                        # Le technicien decide : continuer (DISM/SFC) ou arreter pour traiter le disque.
+                        # Boite affichee sur le thread UI (meme mecanisme que les autres Invoke).
+                        RS-Step "En attente de la decision du technicien (erreur CHKDSK)"
+                        $chkMsg = "CHKDSK a signale un probleme sur $sysDrive (code $chkX).`n`n$chkWhy`n`n" +
+                                  "OUI : continuer quand meme (DISM, SFC, WinSxS)`n" +
+                                  "NON : arreter la sequence et consulter le journal"
+                        # Demande deposee dans askBox ; timerWatch (thread UI) affiche la boite et
+                        # renvoie la reponse. On attend ici sans bloquer l'interface.
+                        $askBox.Answer = $null
+                        $askBox.Msg = $chkMsg
+                        $askBox.Title = "CHKDSK — erreur detectee"
+                        $askBox.Pending = $true
+                        while ($askBox.Pending -and -not (RS-StopRequested)) { Start-Sleep -Milliseconds 300 }
+                        $askBox.Pending = $false
+                        $answer = $askBox.Answer
+                        if ("$answer" -ne "Yes") {
+                            $askBox.Declined = $true
+                            RS-Log "Sequence arretee par le technicien apres l'erreur CHKDSK." "warn"
+                            return
+                        }
+                        RS-Log "Le technicien a choisi de continuer malgre l'erreur CHKDSK." "warn"
+                        RS-Step "Etape 1/4 — CHKDSK termine avec erreur, poursuite"
+                    }
 
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 2 ] DISM — ScanHealth" "title"
@@ -975,18 +1109,61 @@ $btnAuto.Add_Click({
                                 $diskImg = Mount-DiskImage -ImagePath $isoPath2 -PassThru -ErrorAction Stop
                                 $isoMounted = $true
                                 $letter = ($diskImg | Get-Volume).DriveLetter
-                                $wim = "${letter}:\sources\install.wim"
-                                if (Test-Path $wim) {
-                                    RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth /Source:wim:`"$wim`":1 /LimitAccess"
+
+                                # Source : install.wim (ISO Microsoft classique) ou install.esd (Media Creation Tool)
+                                $src = $null
+                                foreach ($cand in @(@{ F = "install.wim"; T = "wim" }, @{ F = "install.esd"; T = "esd" })) {
+                                    $p = "${letter}:\sources\$($cand.F)"
+                                    if (Test-Path $p) { $src = @{ Path = $p; Type = $cand.T; File = $cand.F }; break }
+                                }
+
+                                if (-not $src) {
+                                    RS-Log "ERREUR : ni install.wim ni install.esd dans l'ISO (${letter}:\sources)." "error"
+                                    RS-Record "DISM RestoreHealth" $false -1
+                                }
+                                else {
+                                    RS-Log "Source trouvee : $($src.File)" "ok"
+
+                                    # Windows installe (celui qui sera repare)
+                                    $cv = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue
+                                    $locEdition = [string]$cv.EditionID
+                                    $locBuild   = 0; [int]::TryParse([string]$cv.CurrentBuildNumber, [ref]$locBuild) | Out-Null
+                                    RS-Log "Windows installe : edition $locEdition, build $locBuild." "info"
+
+                                    # Choix de l'index : meme edition que le Windows installe (Home = Core, Pro = Professional...)
+                                    $idx = 1; $chosen = $null; $editions = @()
+                                    try {
+                                        foreach ($im in @(Get-WindowsImage -ImagePath $src.Path -ErrorAction Stop)) {
+                                            $d = Get-WindowsImage -ImagePath $src.Path -Index $im.ImageIndex -ErrorAction SilentlyContinue
+                                            if (-not $d) { continue }
+                                            $editions += "$($d.ImageIndex)=$($d.EditionId)"
+                                            if (-not $chosen -and $d.EditionId -eq $locEdition) { $chosen = $d }
+                                        }
+                                    }
+                                    catch { RS-Log "WARN  Lecture des editions de l'ISO impossible : $($_.Exception.Message)" "warn" }
+
+                                    if ($chosen) {
+                                        $idx = $chosen.ImageIndex
+                                        RS-Log "OK  Index $idx : $($chosen.ImageName) ($($chosen.EditionId))." "ok"
+                                        # L'objet Get-WindowsImage n'a pas de propriete Version : le build est dans .Build (UInt32)
+                                        $imgBuild = [int]$chosen.Build
+                                        if ($imgBuild -gt 0 -and $locBuild -gt 0 -and $imgBuild -ne $locBuild) {
+                                            RS-Log "WARN  Build de l'ISO ($imgBuild) different du Windows installe ($locBuild)." "warn"
+                                            RS-Log "      DISM peut refuser la source : utiliser un ISO de la meme version de Windows." "warn"
+                                        }
+                                    }
+                                    else {
+                                        RS-Log "WARN  Edition '$locEdition' absente de l'ISO (editions : $($editions -join ', '))." "warn"
+                                        RS-Log "      Index 1 utilise par defaut : reparation possiblement incomplete ou refusee." "warn"
+                                    }
+
+                                    RS-Log "Repare le Windows DEMARRE (/Online) ; l'ISO sert uniquement de source de fichiers." "info"
+                                    RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth /Source:$($src.Type):`"$($src.Path)`":$idx /LimitAccess" $oemCP $true
                                     $xISO = $script:RS_LastExit
                                     RS-Record "DISM RestoreHealth" ($xISO -eq 0) $xISO
                                     if ($xISO -eq 0) { RS-Log "OK  DISM via ISO reussi." "ok" }
-                                    elseif ($xISO -eq $REBOOT_CODE) { RS-Log "WARN  DISM ISO : redemarrage requis." "warn" }
+                                    elseif ($REBOOT_CODES -contains $xISO) { RS-Log "WARN  DISM ISO : redemarrage requis." "warn" }
                                     else { RS-Log "ERREUR DISM ISO code $xISO." "error" }
-                                }
-                                else {
-                                    RS-Log "ERREUR : install.wim introuvable dans l'ISO (${letter}:\sources)." "error"
-                                    RS-Record "DISM RestoreHealth" $false -1
                                 }
                             }
                         }
@@ -1001,18 +1178,18 @@ $btnAuto.Add_Click({
                         }
                     }
                     else {
-                        RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /ScanHealth"
+                        RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /ScanHealth" $oemCP $true
                         $scanX = $script:RS_LastExit
                         RS-Record "DISM ScanHealth" ($scanX -eq 0) $scanX
                         if ($scanX -eq 0) {
-                            RS-Log "OK  ScanHealth : aucun probleme." "ok"
+                            RS-Log "OK  ScanHealth termine." "ok"
                             if (-not (RS-StopRequested)) {
                                 RS-Log ""; RS-Log "[ ETAPE 2.1 ] DISM — RestoreHealth" "title"
-                                RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth"
+                                RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth" $oemCP $true
                                 $restX = $script:RS_LastExit
                                 RS-Record "DISM RestoreHealth" ($restX -eq 0) $restX
                                 if ($restX -eq 0) { RS-Log "OK  RestoreHealth termine." "ok" }
-                                elseif ($restX -eq $REBOOT_CODE) { RS-Log "WARN  RestoreHealth : redemarrage requis." "warn" }
+                                elseif ($REBOOT_CODES -contains $restX) { RS-Log "WARN  RestoreHealth : redemarrage requis." "warn" }
                                 else { RS-Log "ERREUR RestoreHealth code $restX." "error" }
                             }
                         }
@@ -1027,19 +1204,49 @@ $btnAuto.Add_Click({
                     RS-Step "Etape 3/4 — SFC (fichiers systeme)"
                     RS-RunCmd "sfc.exe" "/scannow" ([System.Text.Encoding]::Unicode) $true
                     $sfcX = $script:RS_LastExit
-                    RS-Record "SFC" ($sfcX -eq 0) $sfcX
-                    if ($sfcX -eq 0) { RS-Log "OK  SFC termine." "ok" }
-                    else { RS-Log "ERREUR SFC code $sfcX." "error" }
+                    $cbsLog = Join-Path $sysRoot "Logs\CBS\CBS.log"
+                    if ($sfcX -ne 0) {
+                        RS-Record "SFC" $false $sfcX
+                        if ($sfcX -eq -2) { RS-Log "SFC interrompu." "warn" }
+                        else { RS-Log "ERREUR SFC code $sfcX." "error" }
+                    }
+                    else {
+                        switch (RS-SfcVerdict $script:RS_Out.ToString()) {
+                            "clean" { RS-Record "SFC" $true 0; RS-Log "OK  SFC termine : aucune violation d'integrite." "ok" }
+                            "repaired" {
+                                RS-Record "SFC" $true 9000
+                                RS-Log "OK  SFC a repare des fichiers corrompus. Redemarrage recommande." "ok"
+                            }
+                            "unrepaired" {
+                                RS-Record "SFC" $false 9001
+                                RS-Log "ERREUR SFC : des fichiers corrompus n'ont PAS pu etre repares." "error"
+                                RS-Log "Conseil : redemarrer puis relancer SFC ; details ([SR]) : $cbsLog" "warn"
+                            }
+                            "pending" {
+                                RS-Record "SFC" $false 9002
+                                RS-Log "ERREUR SFC : une reparation est en attente. Redemarrer puis relancer." "error"
+                            }
+                            "failed" {
+                                RS-Record "SFC" $false 9002
+                                RS-Log "ERREUR SFC : l'operation demandee n'a pas pu etre effectuee." "error"
+                                RS-Log "Conseil : verifier DISM RestoreHealth puis relancer ; details : $cbsLog" "warn"
+                            }
+                            default {
+                                RS-Record "SFC" $true 0
+                                RS-Log "WARN  SFC termine (code 0) mais resultat non reconnu : lire le message ci-dessus ou $cbsLog" "warn"
+                            }
+                        }
+                    }
 
                     if (RS-StopRequested) { return }
                     RS-Log ""; RS-Log "[ ETAPE 4 ] DISM — Nettoyage WinSxS" "title"
                     RS-Step "Etape 4/4 — Nettoyage WinSxS"
                     RS-Log "Operation longue — veuillez patienter..." "warn"
-                    RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /StartComponentCleanup"
+                    RS-RunCmd "DISM.exe" "/Online /Cleanup-Image /StartComponentCleanup" $oemCP $true
                     $wxX = $script:RS_LastExit
-                    RS-Record "WinSxS Nettoyage" ($wxX -eq 0 -or $wxX -eq $REBOOT_CODE) $wxX
+                    RS-Record "WinSxS Nettoyage" ($wxX -eq 0 -or ($REBOOT_CODES -contains $wxX)) $wxX
                     if ($wxX -eq 0) { RS-Log "OK  WinSxS termine." "ok" }
-                    elseif ($wxX -eq $REBOOT_CODE) { RS-Log "WARN  WinSxS : redemarrage requis avant nettoyage." "warn" }
+                    elseif ($REBOOT_CODES -contains $wxX) { RS-Log "WARN  WinSxS : redemarrage requis avant nettoyage." "warn" }
                     else { RS-Log "ERREUR WinSxS code $wxX." "error" }
 
                     RS-Log ""; RS-Log "======================================" "title"
@@ -1075,6 +1282,19 @@ $btnAuto.Add_Click({
         $timerWatch.Add_Tick({
                 param($sender, $e)
                 if ([string]::IsNullOrEmpty($script:tw_Sentinel)) { return }
+
+                # Question du runspace (erreur CHKDSK) : boite affichee ici, sur le thread UI.
+                # Timer arrete pendant l'affichage pour eviter une reentree du tick.
+                if ($script:tw_Ask -and $script:tw_Ask.Pending) {
+                    $sender.Stop()
+                    $r = [System.Windows.Forms.MessageBox]::Show($form, $script:tw_Ask.Msg, $script:tw_Ask.Title,
+                        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+                        [System.Windows.Forms.MessageBoxIcon]::Warning)
+                    $script:tw_Ask.Answer = [string]$r
+                    $script:tw_Ask.Pending = $false
+                    $sender.Start()
+                    return
+                }
 
                 $sentinelReady = Test-Path $script:tw_Sentinel
 
@@ -1132,10 +1352,26 @@ $btnAuto.Add_Click({
                 $duration = "{0}m {1}s" -f [int]$elapsed.TotalMinutes, $elapsed.Seconds
 
                 if ($sentinelReady) {
+                    # Arretee (bouton ARRETER ou refus apres erreur CHKDSK) ou terminee avec etapes en echec ?
+                    $stopped = $script:stopRequested -or ($script:tw_Ask -and $script:tw_Ask.Declined)
+                    $nbFail = @($script:stepResults.Values | Where-Object { -not $_.Ok -and $_.Code -ne -2146498554 -and $_.Code -ne 3010 }).Count
+
                     Reset-UI $duration
                     Show-Report $duration
-                    Set-Status "Sequence terminee — Redemarrage recommande" "ok"
-                    if (-not $script:stopRequested) {
+                    if ($stopped) {
+                        $lblStep.Text = "Sequence arretee — Duree : $duration"
+                        Set-Status "Sequence arretee — voir le journal et le rapport" "warn"
+                    }
+                    elseif ($nbFail -gt 0) {
+                        Set-Status "Sequence terminee avec $nbFail etape(s) en echec — voir le rapport" "warn"
+                        [System.Windows.Forms.MessageBox]::Show(
+                            "Sequence terminee, mais $nbFail etape(s) ont echoue ou signalent un probleme.`nConsultez le rapport et le journal.`nDuree : $duration",
+                            "Termine avec des erreurs — WinMedic  © ofbridge_lab",
+                            [System.Windows.Forms.MessageBoxButtons]::OK,
+                            [System.Windows.Forms.MessageBoxIcon]::Warning)
+                    }
+                    else {
+                        Set-Status "Sequence terminee — Redemarrage recommande" "ok"
                         [System.Windows.Forms.MessageBox]::Show(
                             "Sequence de reparation terminee.`nDuree : $duration`n`nUn redemarrage est recommande.",
                             "Termine — WinMedic  © ofbridge_lab",
@@ -1191,6 +1427,7 @@ function Run-IndivOp {
         sentinelFile = $IV_Sentinel; stopFile = $indivStopFile
         clrGreen = $IV_G; clrAmber = $IV_A; clrRed = $IV_R
         clrAccent = $IV_Ac; clrText = $IV_T; clrBorder = $IV_B
+        statusLabel = $statusLabel; opTitle = $title
     }
     foreach ($kv in $varMap2.GetEnumerator()) {
         $runspace2.SessionStateProxy.SetVariable($kv.Key, $kv.Value)
@@ -1224,8 +1461,29 @@ function IRS-Log { param(`$msg, `$type="info")
 
 function IRS-StopRequested { return (Test-Path `$stopFile) }
 
+# DISM : -2146498554 (0x800F0806) et 3010 = redemarrage requis
+`$REBOOT_CODES = @(-2146498554, 3010)
+
+# SFC renvoie 0 meme s'il n'a pas pu tout reparer : verdict lu dans son message final
+# (FR/EN ; '.' = lettre accentuee ou apostrophe typographique).
+function IRS-SfcVerdict { param(`$text)
+    if (`$text -match 'unable to fix|pas pu en r.parer|pas pu r.parer') { return "unrepaired" }
+    if (`$text -match 'repair pending|r.paration du syst.me est en attente') { return "pending" }
+    if (`$text -match 'could not perform|could not start|pas pu effectuer|pas pu d.marrer') { return "failed" }
+    if (`$text -match 'successfully repaired|les a r.par.s') { return "repaired" }
+    if (`$text -match 'did not find any integrity|aucune violation') { return "clean" }
+    return "unknown"
+}
+
+# Avancement (SFC / CHKDSK en mode silencieux) affiche dans la barre d'etat
+function IRS-Progress { param(`$info)
+    `$txt = "  `$opTitle — `$info"
+    `$statusLabel.Invoke([Action]{ `$statusLabel.Text = `$txt })
+}
+
 function IRS-RunCmd { param(`$exe, `$cmdArgs, `$enc = `$oemCP, [bool]`$quietProgress = `$false, `$stdinLines = `$null)
     `$script:IRS_LastExit = -999
+    `$script:IRS_Out = New-Object System.Text.StringBuilder   # sortie hors "%" (verdict SFC)
     `$pRef = `$null
     try {
         `$psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -1235,20 +1493,32 @@ function IRS-RunCmd { param(`$exe, `$cmdArgs, `$enc = `$oemCP, [bool]`$quietProg
         `$psi.RedirectStandardError  = `$true
         `$psi.UseShellExecute        = `$false
         `$psi.CreateNoWindow         = `$true
-        if (`$null -ne `$stdinLines) { `$psi.RedirectStandardInput = `$true }
+        # .NET Framework cree stdin avec [Console]::InputEncoding : en console UTF-8 (chcp 65001)
+        # un BOM precede la 1re reponse ("O" devient "BOM+O", invalide pour chkdsk).
+        # Encodage OEM (sans BOM) force le temps du Start().
+        `$prevInEnc = `$null
+        if (`$null -ne `$stdinLines) {
+            `$psi.RedirectStandardInput = `$true
+            try { `$prevInEnc = [Console]::InputEncoding; [Console]::InputEncoding = `$enc } catch { `$prevInEnc = `$null }
+        }
         `$psi.StandardOutputEncoding = `$enc
         `$psi.StandardErrorEncoding  = `$enc
         `$proc = New-Object System.Diagnostics.Process
         `$pRef = `$proc
         `$proc.StartInfo = `$psi
-        `$proc.Start() | Out-Null
+        try { `$proc.Start() | Out-Null }
+        finally { if (`$null -ne `$prevInEnc) { try { [Console]::InputEncoding = `$prevInEnc } catch {} } }
         if (`$null -ne `$stdinLines) {
             foreach (`$sl in `$stdinLines) { `$proc.StandardInput.WriteLine(`$sl) }
             `$proc.StandardInput.Close()
         }
         `$dl = (Get-Date).AddMinutes(`$timeoutMinutes)
-        `$prevLine = `$null
-        while (-not `$proc.StandardOutput.EndOfStream) {
+        `$prevLine = `$null; `$prevPct = `$null
+        `$t0 = Get-Date; `$lastBeat = `$t0
+        # Lecture asynchrone : SFC n'ecrit rien avant la fin quand sa sortie est
+        # redirigee ; un ReadLine() bloquant empechait alors ARRETER et le timeout.
+        `$task = `$null
+        while (`$true) {
             if (IRS-StopRequested) {
                 IRS-Log "Arret demande — arret du processus." "warn"
                 try { `$proc.Kill() } catch {}
@@ -1261,12 +1531,26 @@ function IRS-RunCmd { param(`$exe, `$cmdArgs, `$enc = `$oemCP, [bool]`$quietProg
                 `$script:IRS_LastExit = -1
                 return
             }
-            `$raw = `$proc.StandardOutput.ReadLine()
-            if (`$null -ne `$raw) { `$raw = `$raw.Replace(([char]0).ToString(), '') }
+            if (`$null -eq `$task) { `$task = `$proc.StandardOutput.ReadLineAsync() }
+            if (-not `$task.Wait(500)) {
+                if (`$quietProgress -and `$null -eq `$prevPct -and ((Get-Date) - `$lastBeat).TotalSeconds -ge 15) {
+                    `$lastBeat = Get-Date
+                    IRS-Progress ("en cours depuis {0} min" -f [int][math]::Floor(((Get-Date) - `$t0).TotalMinutes))
+                }
+                continue
+            }
+            `$raw = `$task.Result; `$task = `$null
+            if (`$null -eq `$raw) { break }
+            `$raw = `$raw.Replace(([char]0).ToString(), '')
             if (-not [string]::IsNullOrWhiteSpace(`$raw)) {
                 `$t = `$raw.Trim()
-                if (`$quietProgress -and `$t -match '\d+\s*%') { continue }
-                if (`$t -ne `$prevLine) { IRS-Log `$t; `$prevLine = `$t }
+                if (`$quietProgress -and `$t -match '\d+\s*%') {
+                    `$ms  = [regex]::Matches(`$t, '(\d+(?:[.,]\d+)?)\s*%')
+                    `$pct = `$ms[`$ms.Count - 1].Groups[1].Value
+                    if (`$pct -ne `$prevPct) { IRS-Progress "`$pct %"; `$prevPct = `$pct }
+                    continue
+                }
+                if (`$t -ne `$prevLine) { IRS-Log `$t; `$prevLine = `$t; [void]`$script:IRS_Out.AppendLine(`$t) }
             }
         }
         `$proc.WaitForExit(60000) | Out-Null
@@ -1360,11 +1644,16 @@ try {
 # ============================================================
 $btnCHK.Add_Click({
         Set-Status "CHKDSK diagnostic..." "warn"
-        Run-IndivOp "CHKDSK — Diagnostic C: (lecture seule)" {
+        Run-IndivOp "CHKDSK — Diagnostic $($env:SystemDrive) (lecture seule)" {
             # Streame en direct (progression "%" filtree) et annulable via le bouton ARRETER.
-            IRS-RunCmd "chkdsk.exe" "C:" $oemCP $true
+            IRS-RunCmd "chkdsk.exe" "$env:SystemDrive" $oemCP $true
             $x = $script:IRS_LastExit
-            if ($x -eq 0) { IRS-Log "OK  CHKDSK termine." "ok" }
+            if ($x -eq 0) { IRS-Log "OK  CHKDSK termine, aucune erreur." "ok" }
+            elseif ($x -eq 2) { IRS-Log "OK  CHKDSK termine (nettoyage mineur possible, pas d'erreur de fichiers)." "ok" }
+            elseif ($x -eq 3) {
+                IRS-Log "ERREUR CHKDSK code 3 : erreurs du systeme de fichiers detectees." "error"
+                IRS-Log "Conseil : lancer [ CHKDSK -- Reparer le disque ] puis redemarrer." "warn"
+            }
             elseif ($x -eq -2) { IRS-Log "CHKDSK interrompu par l'utilisateur." "warn" }
             else { IRS-Log "ERREUR CHKDSK code $x." "error" }
         }
@@ -1378,12 +1667,12 @@ $btnCHKRepair.Add_Click({
             [System.Windows.Forms.MessageBoxIcon]::Warning)
         if ($res -eq [System.Windows.Forms.DialogResult]::Yes) {
             Set-Status "CHKDSK planification..." "warn"
-            Run-IndivOp "CHKDSK — Planification reparation C:" {
-                # C: ne peut pas etre verrouille : chkdsk demande "planifier au prochain
+            Run-IndivOp "CHKDSK — Planification reparation $($env:SystemDrive)" {
+                # Le lecteur systeme ne peut pas etre verrouille : chkdsk demande "planifier au prochain
                 # demarrage ? (O/N)" et ATTEND une saisie. La reponse est envoyee via stdin
                 # ("O" = Oui FR, "Y" = Yes EN) pour ne pas bloquer ; sortie streamee en
                 # direct (progression "%" filtree) et annulable via le bouton ARRETER.
-                IRS-RunCmd "chkdsk.exe" "C: /f /r" $oemCP $true @("O", "Y")
+                IRS-RunCmd "chkdsk.exe" "$env:SystemDrive /f /r" $oemCP $true @("O", "Y")
                 $x = $script:IRS_LastExit
                 if ($x -eq 0) { IRS-Log "OK  CHKDSK planifie — Redemarrez pour lancer." "ok" }
                 elseif ($x -eq -2) { IRS-Log "CHKDSK interrompu par l'utilisateur." "warn" }
@@ -1395,9 +1684,9 @@ $btnCHKRepair.Add_Click({
 $btnDISMScan.Add_Click({
         Set-Status "DISM ScanHealth..." "warn"
         Run-IndivOp "DISM — ScanHealth" {
-            IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /ScanHealth"
+            IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /ScanHealth" $oemCP $true
             $x = $script:IRS_LastExit
-            if ($x -eq 0) { IRS-Log "OK  ScanHealth : aucun probleme." "ok" }
+            if ($x -eq 0) { IRS-Log "OK  ScanHealth termine." "ok" }
             else { IRS-Log "ERREUR ScanHealth code $x." "error" }
         }
     })
@@ -1405,10 +1694,10 @@ $btnDISMScan.Add_Click({
 $btnDISM.Add_Click({
         Set-Status "DISM RestoreHealth..." "warn"
         Run-IndivOp "DISM — RestoreHealth" {
-            IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth"
+            IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /RestoreHealth" $oemCP $true
             $x = $script:IRS_LastExit
             if ($x -eq 0) { IRS-Log "OK  RestoreHealth termine." "ok" }
-            elseif ($x -eq -2146498554) { IRS-Log "WARN  Redemarrage requis." "warn" }
+            elseif ($REBOOT_CODES -contains $x) { IRS-Log "WARN  Redemarrage requis." "warn" }
             else { IRS-Log "ERREUR RestoreHealth code $x." "error" }
         }
     })
@@ -1418,15 +1707,32 @@ $btnSFC.Add_Click({
         Run-IndivOp "SFC — Verification fichiers systeme" {
             IRS-RunCmd "sfc.exe" "/scannow" ([System.Text.Encoding]::Unicode) $true
             $x = $script:IRS_LastExit
-            if ($x -eq 0) { IRS-Log "OK  SFC termine." "ok" }
-            else { IRS-Log "ERREUR SFC code $x." "error" }
+            $cbsLog = Join-Path $env:SystemRoot "Logs\CBS\CBS.log"
+            if ($x -eq -2) { IRS-Log "SFC interrompu par l'utilisateur." "warn" }
+            elseif ($x -ne 0) { IRS-Log "ERREUR SFC code $x." "error" }
+            else {
+                switch (IRS-SfcVerdict $script:IRS_Out.ToString()) {
+                    "clean" { IRS-Log "OK  SFC termine : aucune violation d'integrite." "ok" }
+                    "repaired" { IRS-Log "OK  SFC a repare des fichiers corrompus. Redemarrage recommande." "ok" }
+                    "unrepaired" {
+                        IRS-Log "ERREUR SFC : des fichiers corrompus n'ont PAS pu etre repares." "error"
+                        IRS-Log "Conseil : DISM RestoreHealth, redemarrer, relancer SFC ; details ([SR]) : $cbsLog" "warn"
+                    }
+                    "pending" { IRS-Log "ERREUR SFC : une reparation est en attente. Redemarrer puis relancer." "error" }
+                    "failed" {
+                        IRS-Log "ERREUR SFC : l'operation demandee n'a pas pu etre effectuee." "error"
+                        IRS-Log "Conseil : verifier DISM RestoreHealth puis relancer ; details : $cbsLog" "warn"
+                    }
+                    default { IRS-Log "WARN  SFC termine (code 0) mais resultat non reconnu : lire le message ci-dessus ou $cbsLog" "warn" }
+                }
+            }
         }
     })
 
 $btnDISMAnalyze.Add_Click({
         Set-Status "Analyse WinSxS..." "warn"
         Run-IndivOp "DISM — Analyse WinSxS" {
-            IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /AnalyzeComponentStore"
+            IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /AnalyzeComponentStore" $oemCP $true
             $x = $script:IRS_LastExit
             if ($x -eq 0) { IRS-Log "OK  Analyse WinSxS terminee." "ok" }
             else { IRS-Log "ERREUR Analyse WinSxS code $x." "error" }
@@ -1442,10 +1748,10 @@ $btnDISMCleanup.Add_Click({
         if ($res -eq [System.Windows.Forms.DialogResult]::Yes) {
             Set-Status "Nettoyage WinSxS..." "warn"
             Run-IndivOp "DISM — Nettoyage WinSxS (/StartComponentCleanup /ResetBase)" {
-                IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /StartComponentCleanup /ResetBase"
+                IRS-RunCmd "DISM.exe" "/Online /Cleanup-Image /StartComponentCleanup /ResetBase" $oemCP $true
                 $x = $script:IRS_LastExit
                 if ($x -eq 0) { IRS-Log "OK  Nettoyage WinSxS termine." "ok" }
-                elseif ($x -eq -2146498554) { IRS-Log "WARN  Redemarrage requis avant nettoyage." "warn" }
+                elseif ($REBOOT_CODES -contains $x) { IRS-Log "WARN  Redemarrage requis avant nettoyage." "warn" }
                 else { IRS-Log "ERREUR Nettoyage code $x." "error" }
             }
         }
@@ -1469,13 +1775,25 @@ $form.Add_FormClosing({ param($s, $e)
             if (-not [string]::IsNullOrEmpty($script:indivStopFile)) {
                 try { "" | Out-File -FilePath $script:indivStopFile -Encoding UTF8 -ErrorAction SilentlyContinue } catch {}
             }
+            # Arret immediat des outils lances par WinMedic (sinon SFC/DISM continuent
+            # et le processus WinMedic reste vivant sans fenetre).
+            try {
+                Get-CimInstance Win32_Process -Filter "ParentProcessId=$PID" -ErrorAction Stop |
+                    Where-Object { $_.Name -in @("sfc.exe", "chkdsk.exe", "dism.exe") } |
+                    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            }
+            catch {}
         }
         if ($null -ne $script:mountedISOPath -and $script:mountedISOPath -ne "") {
             try { Dismount-DiskImage -ImagePath $script:mountedISOPath -ErrorAction SilentlyContinue | Out-Null } catch {}
         }
         try { Remove-Item $script:sentinelFile  -Force -ErrorAction SilentlyContinue } catch {}
-        try { Remove-Item $script:stopFile      -Force -ErrorAction SilentlyContinue } catch {}
-        try { Remove-Item $script:indivStopFile -Force -ErrorAction SilentlyContinue } catch {}
+        # Fichiers stop conserves si une operation a ete interrompue : le runspace
+        # doit les voir pour ne pas enchainer sur l'etape suivante.
+        if (-not $script:stopRequested) {
+            try { Remove-Item $script:stopFile      -Force -ErrorAction SilentlyContinue } catch {}
+            try { Remove-Item $script:indivStopFile -Force -ErrorAction SilentlyContinue } catch {}
+        }
         $timerClock.Stop(); $timerSpinner.Stop()
         $toolTip.Dispose()
     })
@@ -1494,7 +1812,7 @@ $form.Add_Shown({
         catch { $lblSysInfo.Text = "Informations systeme indisponibles" }
 
         Write-Log "======================================" "title"
-        Write-Log "  WINMEDIC  v1.2.1" "title"
+        Write-Log "  WINMEDIC  v1.3.0" "title"
         Write-Log "  Assistant Reparation Windows" "title"
         Write-Log "  © ofbridge_lab" "title"
         Write-Log "======================================" "title"

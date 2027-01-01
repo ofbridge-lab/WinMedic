@@ -1,54 +1,200 @@
-# WinMedic
-<img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEg8B6Xytv7jDn8Ul8bG30rIa1rMyZK6THFfXYqdd1HCfML7M-fDoxb9s389keG2OuAe-IGNON1gBOXiHzleeqK0-CJLgl-Ned5mrVAWgA90o7c-KdX4KTpedxYEdAWVRbTiZofS1ich_d7XVSFhNJoqasaqt4DoMSaaOxSB9m_ox_kPjIH5gany8QK9E8nn/s256/Winmedic.png" width="100" alt="Winmedic Logo">
+<p align="center">
+  <img src="src/OfbridgeLab.WinMedic.App/WinMedic.png" width="96" alt="Logo WinMedic">
+</p>
 
-**WinMedic** est un outil de réparation automatisée pour Windows conçu pour simplifier au maximum la restauration du système. 
-Contrairement à des outils comme *DISM GUI* qui sont des interfaces manuelles, WinMedic orchestre intelligemment les commandes de réparation dans l'ordre logique pour garantir un résultat optimal.
+<h1 align="center">WinMedic</h1>
 
-<img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjw5WcszSeX1z3FOc3Dv8oBJxeFXD2J0wz39p3vTSvmcU4GWUV16veRgciSFzCNlb77LOcbIwBd0pkqVAHRbo0Oq6NBmJ0b6YxncULy-yCzllLjB6L4EYJDJKRpKSDeBDkVyWf8UcQwdDGQ0JMdh0vpSO2aaC0_UZIwjpn2tYKV0P-lig3i7TZxbej6aBPc/s983/Capture%201.png" width="50%" alt="Capture d'écran de l'interface">
+<p align="center">
+  <b>La réparation de Windows automatisée — pensée pour le dépannage PC.</b><br>
+  Lance CHKDSK, DISM et SFC dans le bon ordre, puis t'explique le résultat étape par étape.
+</p>
 
-##  Dans quels cas utiliser WinMedic
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version_.NET-0.1.3-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Version .NET 0.1.3"></a>
+  <a href="#️-prérequis"><img src="https://img.shields.io/badge/platform-Windows-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Plateforme Windows"></a>
+  <a href="#️-prérequis"><img src="https://img.shields.io/badge/.NET_Framework-4.8-0B0C14?style=flat-square&labelColor=0B0C14&color=7B4FFF" alt=".NET Framework 4.8"></a>
+  <a href="#-licence"><img src="https://img.shields.io/badge/licence-GPL_v3_%2F_commerciale-0B0C14?style=flat-square&labelColor=0B0C14&color=41B375" alt="Licence GPL v3 ou commerciale"></a>
+  <a href="https://ofbridgelab.blogspot.com/2026/03/presentation-de-winmedic.html"><img src="https://img.shields.io/badge/blog-Ofbridge_Lab-0B0C14?style=flat-square&labelColor=0B0C14&color=FF8C00" alt="Blog"></a>
+</p>
 
-Le spectre d'utilisation est large. Vous devriez envisager de lancer l'outil si vous rencontrez :
-* **Lenteur extrême au démarrage** (fond d'écran figé plusieurs minutes).
-* **Comportements erratiques** (Menu Démarrer ou barre des tâches gelés).
-* **Erreurs de mise à jour** (Windows Update bloqué).
-* **Écrans bleus (BSOD)** répétés.
-* **Fichiers système manquants** (.dll introuvables).
-* **Maintenance préventive** après une désinfection virale.
-
----
-
-#### ⚙️ Fonctionnement de la réparation automatique
-Dès le démarrage, le logiciel effectue une vérification de la connexion internet pour déterminer s'il peut effectuer la réparation en ligne. Si aucune connexion n'est détectée, il vous proposera de passer par un fichier ISO. Vous avez également la possibilité de choisir manuellement l'option ISO dès le départ. Une fois l'ISO sélectionné, le logiciel s'occupe de le monter tout seul et utilise automatiquement le chemin nécessaire pour effectuer la réparation hors ligne.
-
-Le processus se déroule en plusieurs étapes clés :
-
-* **Vérification du disque (CHKDSK) :** L'outil lance d'abord un CHKDSK en lecture seule. Si des erreurs sont détectées, une fenêtre vous demandera si vous souhaitez effectuer un `CHKDSK /R /F`. Cette action nécessite un redémarrage. Une fois la réparation du disque terminée au reboot, vous pourrez relancer l'application pour poursuivre le processus. (Ignorer cette étape est déconseillé pour une réussite optimale).
-* **Analyse de l'image (DISM ScanHealth) :** Le logiciel exécute ensuite la commande `DISM /Online /Cleanup-Image /ScanHealth` pour détecter d'éventuelles corruptions de l'image système.
-* **Réparation de l'image (DISM RestoreHealth) :** Si une erreur est détectée, la commande RestoreHealth est lancée pour réparer les fichiers corrompus en téléchargeant des fichiers sains via Windows Update (ou via l'ISO sélectionné).
-* **Vérification de l'intégrité (SFC Scannow) :** Une fois l'image système réparée, le logiciel lance `SFC /scannow` pour vérifier et réparer les fichiers système en s'appuyant sur l'image désormais saine.
-* **Nettoyage final :** Pour terminer, la commande `DISM /Online /Cleanup-Image /StartComponentCleanup nettoie` le magasin de composants WinSxS en supprimant les versions obsolètes des mises à jour.
-
-À la fin du processus, un rapport s'affiche pour indiquer si tout s'est bien passé ainsi que le temps écoulé. Une fenêtre vous recommandera alors de redémarrer le PC.
-
-
-## 🛠️ Outils individuels pour les experts
-
-Pour les utilisateurs avancés, l'onglet **"Outils individuels"** permet de lancer chaque commande de manière isolée :
-
-<img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEi6th-DypBQggTDWZLu02wJHZbizFL4GiliflbfxPEcnmP9QRAaOJaH3yOAD9Fo9HQm-WZc0jnGm_T2AZuSy_NJ-rmSo8WEs0qdHcUYDMsnzpph3Httb1I8akbmqS029kUyRXWQxU4p9AQUTfVmmhDcg2qw-DYDGxbb8UQmlb_fkHJSfspUWkqvJLOfSx66/s983/Capture%20d'%C3%A9cran%202026-03-11%20183557.png" width="50%">
-
-| Commande | Rôle et Action |
-| :--- | :--- |
-| **CHKDSK** | Vérifie l'intégrité du système de fichiers (lecture seule). |
-| **CHKDSK /R /F** | Corrige les erreurs disque et secteurs défectueux (reboot requis). |
-| **DISM /ScanHealth** | Analyse approfondie de l'image système sans correction. |
-| **DISM /RestoreHealth** | Répare l'image Windows via Windows Update ou source locale. |
-| **DISM /AnalyzeComponentStore** | Estime l'espace disque récupérable dans WinSxS. |
-| **DISM /StartComponentCleanup** | Libère de l'espace en supprimant les composants obsolètes. |
-| **SFC /scannow** | Vérifie et répare les fichiers système corrompus. |
+<p align="center">
+  <a href="docs/captures/sombre_guidee.png">
+    <img width="650" alt="WinMedic : la page Réparation guidée, thème sombre" src="docs/captures/sombre_guidee.png" />
+  </a>
+</p>
 
 ---
 
+## 💡 Pourquoi WinMedic ?
+
+Réparer Windows à la main, c'est taper plusieurs commandes dans le bon ordre, attendre entre chacune, puis déchiffrer leurs codes de retour. WinMedic s'en charge : un bouton, cinq étapes, un rapport lisible.
+
+Il est utile quand Windows présente ces symptômes :
+
+- démarrage très lent, fond d'écran figé plusieurs minutes ;
+- menu Démarrer ou barre des tâches qui ne répond plus ;
+- Windows Update bloqué ;
+- écrans bleus répétés ;
+- fichiers système manquants ou endommagés ;
+- contrôle après une désinfection.
+
+La version .NET a été testée sur des PC de terrain.
+
+> WinMedic répare Windows, pas le matériel. Si CHKDSK signale des erreurs, sauvegarde d'abord les données.
+
 ---
-*WinMedic - Redonner vie à un Windows capricieux en quelques clics.*
+
+## 🩺 Réparation guidée
+
+| Étape | Ce que fait WinMedic |
+|---|---|
+| **1. Point de restauration** | Active la protection du système si elle est coupée, puis crée un point de restauration |
+| **2. Disque** | `chkdsk` en lecture seule : rien n'est modifié |
+| **3. Composants** | `DISM /ScanHealth`, puis `DISM /RestoreHealth` |
+| **4. Fichiers système** | `sfc /scannow` |
+| **5. Nettoyage** | `DISM /StartComponentCleanup` |
+
+Si le point de restauration ou CHKDSK échoue, WinMedic te demande s'il faut continuer ou s'arrêter. Un redémarrage est recommandé à la fin.
+
+**Suivre la réparation en direct.** L'étape en cours, l'avancement et le journal sont affichés, avec un bouton **Arrêter**.
+
+<p align="center">
+  <a href="docs/captures/sombre_progression.png">
+    <img width="650" alt="Fenêtre de progression : étapes, avancement et bouton Arrêter" src="docs/captures/sombre_progression.png" />
+  </a>
+</p>
+
+---
+
+## 💿 Réparer sans Internet
+
+Choisis une image ISO de Windows : WinMedic la monte, cherche l'édition installée et s'en sert comme source de fichiers. Il prévient si la version de l'ISO ne correspond pas au Windows installé.
+
+Dans ce mode, `DISM /ScanHealth` n'est pas lancé.
+
+---
+
+## 📋 Un rapport clair, gardé automatiquement
+
+Chaque étape reçoit un état : Réussi, Attention, Échec, Annulé, Non exécuté ou Non confirmé.
+
+<p align="center">
+  <a href="docs/captures/sombre_rapport.png">
+    <img width="650" alt="Rapport de fin avec l'état de chaque étape (exemple fictif)" src="docs/captures/sombre_rapport.png" />
+  </a>
+</p>
+
+Le rapport et son journal sont enregistrés à la fin de chaque opération :
+
+- **sur la clé** : `reports\WinMedic_<date>_<PC>.txt`, à côté de `WinMedic.exe` ;
+- **sur le PC réparé** : `C:\ProgramData\OfbridgeLab\WinMedic\`.
+
+Ils contiennent le nom du PC et la version de Windows. WinMedic ne les envoie nulle part : relis-les avant de les partager.
+
+> Un message que WinMedic ne reconnaît pas reste « Non confirmé » : il n'est jamais présenté comme une réussite.
+
+---
+
+## 🛠️ Outils avancés
+
+Chaque commande peut aussi être lancée seule :
+
+| Outil | Commande | Effet |
+|---|---|---|
+| **Vérifier le disque** | `chkdsk` | Lecture seule |
+| **Réparer le disque** | `chkdsk /f /r` | Réparation planifiée au prochain démarrage |
+| **Vérifier les composants** | `DISM /ScanHealth` | Analyse seule |
+| **Réparer les composants** | `DISM /RestoreHealth` | Répare depuis Windows Update |
+| **Réparer les fichiers système** | `sfc /scannow` | Remplace les fichiers endommagés |
+| **Analyser le stockage** | `DISM /AnalyzeComponentStore` | Analyse seule |
+| **Nettoyer les composants** | `DISM /StartComponentCleanup /ResetBase` | **Irréversible** : les mises à jour installées ne pourront plus être désinstallées |
+
+<p align="center">
+  <a href="docs/captures/sombre_outils.png">
+    <img width="650" alt="Page Outils avancés, thème sombre" src="docs/captures/sombre_outils.png" />
+  </a>
+</p>
+
+---
+
+## 🎨 Apparence
+
+Thème clair, sombre, ou celui de Windows.
+
+<p align="center">
+  <a href="docs/captures/clair_guidee.png">
+    <img width="650" alt="La page Réparation guidée, thème clair" src="docs/captures/clair_guidee.png" />
+  </a>
+</p>
+
+> Les captures viennent du mode aperçu, qui ne lance aucune commande : la progression et le rapport affichés sont des exemples.
+
+---
+
+## 📦 Installation
+
+WinMedic est portable, sans installation.
+
+- **Version .NET 0.1.3** : pas encore dans les téléchargements, à compiler depuis les sources (ci-dessous).
+- **Version PowerShell 1.2.1** : en téléchargement dans la [dernière release](https://github.com/ofbridge-lab/WinMedic/releases/latest).
+
+**Compiler la version .NET**, avec le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) :
+
+```powershell
+git clone https://github.com/ofbridge-lab/WinMedic.git
+cd WinMedic
+dotnet build WinMedic.NET.sln
+.\tools\Publier.ps1
+```
+
+`Publier.ps1` lance les 54 tests, puis crée le dossier portable `dist\WinMedic_NET_<version>\`. Copie le dossier entier : `WinMedic.exe` a besoin des `.dll` placées à côté.
+
+Pour voir l'interface sans rien exécuter : `WinMedic.exe --apercu`.
+
+---
+
+## 🖥️ Prérequis
+
+- Windows 10 ou 11
+- .NET Framework 4.8
+- Droits administrateur (WinMedic les demande au lancement)
+- Internet, ou une image ISO de Windows
+
+---
+
+## 🗂️ Contenu du dépôt
+
+| Dossier | Contenu |
+|---|---|
+| `src` | Moteur de réparation et interface WPF |
+| `tests` | Tests du moteur ; aucun ne lance de réparation |
+| `olds` | Composants graphiques Ofbridge Lab |
+| `tools` | Scripts de publication et de captures |
+| `powershell` | Version PowerShell 1.3.0, à l'origine du moteur actuel |
+
+Les changements de chaque version sont dans le [changelog](CHANGELOG.md).
+
+---
+
+## 🤝 Contribuer
+
+Un bug, une idée ? Ouvre une [issue](https://github.com/ofbridge-lab/WinMedic/issues) ou laisse un commentaire sur [l'article du blog](https://ofbridgelab.blogspot.com/2026/03/presentation-de-winmedic.html). Si tu joins un rapport, retire d'abord le nom du PC.
+
+---
+
+## 📄 Licence
+
+Copyright © 2026-2027 Ofbridge Lab. WinMedic est proposé sous double licence :
+
+- **[GPL v3](LICENSE)** : tu peux l'utiliser, le modifier et le redistribuer, à condition de distribuer aussi le code source sous GPL v3 ;
+- **[licence commerciale](LICENSE-COMMERCIAL.md)** : pour l'intégrer à un produit sans les obligations de la GPL.
+
+Les versions publiées jusqu'à la 1.2.1 restent sous [licence MIT](docs/LICENCE_MIT_jusqu-a-1.2.1.md). La police Lexend et les icônes Phosphor gardent leurs propres licences : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+<p align="center">
+  <b><a href="https://ofbridgelab.blogspot.com/">Ofbridge Lab</a></b> ·
+  <a href="https://ofbridgelab.blogspot.com/p/telechargement.html">Téléchargement</a> ·
+  <a href="https://linktr.ee/ofbridgelab">Linktree</a>
+</p>

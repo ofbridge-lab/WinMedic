@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- MOTEUR : portage C# du moteur WinMedic 1.3.0 (WinMedic\WinMedic.ps1) et de la couche d'interprétation
+       de WinMedic OLDS 0.3.5 (OldsOperationUI.ps1). Zéro UI.
+       Commandes, arguments, séquence, délais et protections : identiques à la 1.3.0.
+       Interprétation des résultats (états, messages reconnus FR/EN, rapport) : fonctions pures testées. -->
+  <PropertyGroup>
+    <AssemblyName>OfbridgeLab.WinMedic.Engine</AssemblyName>
+    <RootNamespace>OfbridgeLab.WinMedic.Engine</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Management" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OfbridgeLab.WinMedic.Engine.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,22 @@
+<Project>
+  <!-- Réglages communs aux trois projets. Version lue dans le fichier VERSION (source de vérité). -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <OfbridgeVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</OfbridgeVersion>
+    <Version>$(OfbridgeVersion)</Version>
+    <AssemblyVersion>$(OfbridgeVersion).0</AssemblyVersion>
+    <FileVersion>$(OfbridgeVersion).0</FileVersion>
+    <InformationalVersion>$(OfbridgeVersion)</InformationalVersion>
+    <Company>Ofbridge Lab</Company>
+    <Product>WinMedic .NET</Product>
+    <Copyright>Ofbridge Lab</Copyright>
+    <NeutralLanguage>fr-FR</NeutralLanguage>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+    <!-- Bibliothèque WPF commune du design system (composants, styles, thèmes, polices, icônes) -->
+    <OldsWpfProject>$(MSBuildThisFileDirectory)olds\OfbridgeLab.Olds.Wpf\OfbridgeLab.Olds.Wpf.csproj</OldsWpfProject>
+  </PropertyGroup>
+</Project>

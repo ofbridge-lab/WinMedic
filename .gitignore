@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+TestResults/
+tests/captures/
+.vs/
+*.user
+# Produits par WinMedic à côté de l'exe
+reports/
+config/
