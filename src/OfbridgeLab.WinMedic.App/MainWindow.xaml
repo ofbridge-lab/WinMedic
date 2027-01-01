@@ -100,7 +100,7 @@
                             <ColumnDefinition Width="{DynamicResource density.gapColumn}" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <RadioButton GroupName="Page" Style="{StaticResource Toggle.Tab}" Content="Réparation guidée" Tag="{DynamicResource icon.ShieldCheck}"
+                        <RadioButton GroupName="Page" Style="{StaticResource Toggle.Tab}" Content="Réparation automatique" Tag="{DynamicResource icon.ShieldCheck}"
                                      IsChecked="{Binding Page, Converter={StaticResource IsValue}, ConverterParameter=guidee}"
                                      ToolTip="Vérifie le disque, répare l'image de Windows et les fichiers système, puis nettoie les composants" />
                         <RadioButton Grid.Column="2" GroupName="Page" Style="{StaticResource Toggle.Tab}" Content="Outils avancés" Tag="{DynamicResource icon.Wrench}"
@@ -108,7 +108,7 @@
                                      ToolTip="Lance un seul outil : CHKDSK, DISM ou SFC" />
                     </Grid>
 
-                    <!-- ═════════════ Page 1 : réparation guidée (0.1.2 : aérée, sans journal ni note annexe) ═════════════ -->
+                    <!-- ═════════════ Page 1 : réparation automatique (0.1.2 : aérée, sans journal ni note annexe) ═════════════ -->
                     <StackPanel Visibility="{Binding IsGuided, Converter={StaticResource Visible}}">
                         <c:BevelBorder Style="{StaticResource Card}" Margin="{DynamicResource density.sectionTop}" Padding="{DynamicResource density.cardPaddingComfortable}">
                             <StackPanel>
@@ -161,7 +161,7 @@
 
                                 <Button Margin="{DynamicResource density.innerTop}" Style="{StaticResource Button.Tertiary}" Content="Dernier rapport" Tag="{DynamicResource icon.FileText}"
                                         ContentTemplate="{StaticResource IconLabel}" HorizontalAlignment="Left" Click="LastAutoReport_Click"
-                                        Visibility="{Binding ShowLastAutoReport, Converter={StaticResource Visible}}" ToolTip="Ouvre le rapport de la dernière réparation guidée (journal inclus, exportable)" />
+                                        Visibility="{Binding ShowLastAutoReport, Converter={StaticResource Visible}}" ToolTip="Ouvre le rapport de la dernière réparation automatique (journal inclus, exportable)" />
                             </StackPanel>
                         </c:BevelBorder>
                     </StackPanel>

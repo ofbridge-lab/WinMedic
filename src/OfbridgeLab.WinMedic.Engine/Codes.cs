@@ -40,7 +40,7 @@ namespace OfbridgeLab.WinMedic.Engine
 
         public static readonly string[] Sequence = { RestorePoint, Chkdsk, ScanHealth, RestoreHealth, Sfc, WinSxS };
 
-        /// <summary>Repères de la réparation guidée : Restauration, Disque, Composants, Fichiers système, Nettoyage.</summary>
+        /// <summary>Repères de la réparation automatique : Restauration, Disque, Composants, Fichiers système, Nettoyage.</summary>
         public static readonly string[][] StageGroups =
         {
             new[] { RestorePoint },

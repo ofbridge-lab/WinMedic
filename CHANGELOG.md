@@ -1,5 +1,9 @@
 # Changelog
 
+## .NET 0.1.4 — 1er janvier 2027
+
+- « Réparation guidée » devient « Réparation automatique » : un clic lance toute la séquence.
+
 ## .NET 0.1.3 — 1er janvier 2027
 
 - Rapport et journal enregistrés automatiquement à la fin de chaque opération : à côté de l'exe et sur le PC réparé.

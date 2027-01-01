@@ -207,7 +207,7 @@ namespace OfbridgeLab.WinMedic.Engine
             return rows;
         }
 
-        /// <summary>États des quatre repères de la réparation guidée.</summary>
+        /// <summary>États des quatre repères de la réparation automatique.</summary>
         public StepState[] StageStates(bool finished)
         {
             var rows = Rows(finished);

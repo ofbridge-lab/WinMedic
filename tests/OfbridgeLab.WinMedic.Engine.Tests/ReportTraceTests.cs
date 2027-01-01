@@ -73,7 +73,7 @@ namespace OfbridgeLab.WinMedic.Engine.Tests
         [TestMethod]
         public void Entete_NomDuPcEtWindows()
         {
-            var t = new OperationTracker(OperationKind.Sequence, "Réparation guidée");
+            var t = new OperationTracker(OperationKind.Sequence, "Réparation automatique");
             StringAssert.Contains(t.Complete(true, "", "0.1.3", "PC-CLIENT", "Windows 11 (build 26200)").Text, "PC : PC-CLIENT\r\nWindows : Windows 11 (build 26200)\r\n");
             StringAssert.Contains(t.Complete(true, "", "0.1.3", "PC-CLIENT").Text, "Windows : indisponible");
         }

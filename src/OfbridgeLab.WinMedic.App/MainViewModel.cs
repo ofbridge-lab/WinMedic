@@ -228,7 +228,7 @@ namespace OfbridgeLab.WinMedic.App
         {
             if (_isRunning) return;
             var iso = _useIso && HasIso ? _isoPath : null;
-            _op = new OperationTracker(OperationKind.Sequence, "Réparation guidée", iso: iso != null);
+            _op = new OperationTracker(OperationKind.Sequence, "Réparation automatique", iso: iso != null);
             _mountedIso = iso;
             LastAutoReport = null;
             AutoLog.Write("======================================");
@@ -361,7 +361,7 @@ namespace OfbridgeLab.WinMedic.App
         // ── Aperçu : rapport fictif pour la recette visuelle ─────────────────────
         public ReportVm FixtureReport()
         {
-            var t = new OperationTracker(OperationKind.Sequence, "Réparation guidée — EXEMPLE FICTIF (aperçu)");
+            var t = new OperationTracker(OperationKind.Sequence, "Réparation automatique — EXEMPLE FICTIF (aperçu)");
             Action<string, string, StepRecord> step = (k, c, r) => { t.OnCommand(k, k, c); t.OnResult(k, r); };
             step(StepKeys.RestorePoint, RestorePoints.CommandLine("WinMedic - exemple"), new StepRecord(true, ExitCodes.RestoreCreatedAfterEnable, 0));
             step(StepKeys.Chkdsk, "chkdsk.exe C:", new StepRecord(true, 2));
@@ -382,7 +382,7 @@ namespace OfbridgeLab.WinMedic.App
         /// <summary>Aperçu : fenêtre de progression fictive (point créé, CHKDSK à 34 %). Aucune commande.</summary>
         public void FixtureProgress()
         {
-            _op = new OperationTracker(OperationKind.Sequence, "Réparation guidée — EXEMPLE FICTIF (aperçu)");
+            _op = new OperationTracker(OperationKind.Sequence, "Réparation automatique — EXEMPLE FICTIF (aperçu)");
             ActiveLog = AutoLog;
             ProgressTitle = _op.Title;
             Raise("ProgressShowsStages");

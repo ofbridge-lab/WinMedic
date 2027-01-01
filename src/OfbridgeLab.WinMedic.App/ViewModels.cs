@@ -51,7 +51,7 @@ namespace OfbridgeLab.WinMedic.App
         }
     }
 
-    /// <summary>Repère de la réparation guidée (Disque, Composants, Fichiers système, Nettoyage).</summary>
+    /// <summary>Repère de la réparation automatique (Disque, Composants, Fichiers système, Nettoyage).</summary>
     public sealed class StageTile : Observable
     {
         public string Caption { get; set; }

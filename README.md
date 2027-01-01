@@ -5,12 +5,12 @@
 <h1 align="center">WinMedic</h1>
 
 <p align="center">
-  <b>La réparation de Windows automatisée — pensée pour le dépannage PC.</b><br>
+  <b>La réparation automatique de Windows en 1 clic — pensée pour le dépannage PC.</b><br>
   Lance CHKDSK, DISM et SFC dans le bon ordre, puis t'explique le résultat étape par étape.
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version_.NET-0.1.3-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Version .NET 0.1.3"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version_.NET-0.1.4-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Version .NET 0.1.4"></a>
   <a href="#️-prérequis"><img src="https://img.shields.io/badge/platform-Windows-0B0C14?style=flat-square&labelColor=0B0C14&color=00D4FF" alt="Plateforme Windows"></a>
   <a href="#️-prérequis"><img src="https://img.shields.io/badge/.NET_Framework-4.8-0B0C14?style=flat-square&labelColor=0B0C14&color=7B4FFF" alt=".NET Framework 4.8"></a>
   <a href="#-licence"><img src="https://img.shields.io/badge/licence-GPL_v3_%2F_commerciale-0B0C14?style=flat-square&labelColor=0B0C14&color=41B375" alt="Licence GPL v3 ou commerciale"></a>
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/captures/sombre_guidee.png">
-    <img width="650" alt="WinMedic : la page Réparation guidée, thème sombre" src="docs/captures/sombre_guidee.png" />
+  <a href="docs/captures/sombre_automatique.png">
+    <img width="650" alt="WinMedic : la page Réparation automatique, thème sombre" src="docs/captures/sombre_automatique.png" />
   </a>
 </p>
 
@@ -27,7 +27,7 @@
 
 ## 💡 Pourquoi WinMedic ?
 
-Réparer Windows à la main, c'est taper plusieurs commandes dans le bon ordre, attendre entre chacune, puis déchiffrer leurs codes de retour. WinMedic s'en charge : un bouton, cinq étapes, un rapport lisible.
+Réparer Windows à la main, c'est taper plusieurs commandes dans le bon ordre, attendre entre chacune, puis déchiffrer leurs codes de retour. WinMedic s'en charge : un clic, cinq étapes qui s'enchaînent toutes seules, un rapport lisible.
 
 Il est utile quand Windows présente ces symptômes :
 
@@ -44,7 +44,9 @@ La version .NET a été testée sur des PC de terrain.
 
 ---
 
-## 🩺 Réparation guidée
+## 🩺 Réparation automatique en 1 clic
+
+Clique sur **Lancer la réparation complète** et confirme : WinMedic enchaîne les cinq étapes sans autre intervention.
 
 | Étape | Ce que fait WinMedic |
 |---|---|
@@ -54,7 +56,7 @@ La version .NET a été testée sur des PC de terrain.
 | **4. Fichiers système** | `sfc /scannow` |
 | **5. Nettoyage** | `DISM /StartComponentCleanup` |
 
-Si le point de restauration ou CHKDSK échoue, WinMedic te demande s'il faut continuer ou s'arrêter. Un redémarrage est recommandé à la fin.
+Seule exception : si le point de restauration ou CHKDSK échoue, WinMedic te demande s'il faut continuer ou s'arrêter. Un redémarrage est recommandé à la fin.
 
 **Suivre la réparation en direct.** L'étape en cours, l'avancement et le journal sont affichés, avec un bouton **Arrêter**.
 
@@ -122,8 +124,8 @@ Chaque commande peut aussi être lancée seule :
 Thème clair, sombre, ou celui de Windows.
 
 <p align="center">
-  <a href="docs/captures/clair_guidee.png">
-    <img width="650" alt="La page Réparation guidée, thème clair" src="docs/captures/clair_guidee.png" />
+  <a href="docs/captures/clair_automatique.png">
+    <img width="650" alt="La page Réparation automatique, thème clair" src="docs/captures/clair_automatique.png" />
   </a>
 </p>
 
@@ -135,7 +137,7 @@ Thème clair, sombre, ou celui de Windows.
 
 WinMedic est portable, sans installation.
 
-- **Version .NET 0.1.3** : pas encore dans les téléchargements, à compiler depuis les sources (ci-dessous).
+- **Version .NET 0.1.4** : pas encore dans les téléchargements, à compiler depuis les sources (ci-dessous).
 - **Version PowerShell 1.2.1** : en téléchargement dans la [dernière release](https://github.com/ofbridge-lab/WinMedic/releases/latest).
 
 **Compiler la version .NET**, avec le [SDK .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) :

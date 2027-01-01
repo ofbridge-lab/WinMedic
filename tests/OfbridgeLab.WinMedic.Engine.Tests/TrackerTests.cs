@@ -6,7 +6,7 @@ namespace OfbridgeLab.WinMedic.Engine.Tests
     [TestClass]
     public class TrackerTests
     {
-        static OperationTracker Seq(bool iso = false) { return new OperationTracker(OperationKind.Sequence, "Réparation guidée", iso: iso); }
+        static OperationTracker Seq(bool iso = false) { return new OperationTracker(OperationKind.Sequence, "Réparation automatique", iso: iso); }
 
         static void Step(OperationTracker t, string key, string cmd, StepRecord r)
         {

@@ -25,7 +25,7 @@ namespace OfbridgeLab.WinMedic.Engine
     }
 
     /// <summary>
-    /// Réparation guidée : portage fidèle de la séquence 1.3.0 (étapes 0 à 4), précédée depuis la 0.1.1 d'un point de restauration. Commandes, arguments, ordre, conditions de passage
+    /// Réparation automatique : portage fidèle de la séquence 1.3.0 (étapes 0 à 4), précédée depuis la 0.1.1 d'un point de restauration. Commandes, arguments, ordre, conditions de passage
     /// et délais inchangés ; seuls les accents des messages du journal ont été rétablis.
     /// </summary>
     public sealed class RepairSequence
