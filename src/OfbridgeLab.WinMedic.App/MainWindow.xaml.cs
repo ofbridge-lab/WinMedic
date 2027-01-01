@@ -20,6 +20,7 @@ namespace OfbridgeLab.WinMedic.App
         FrameworkElement _popAnchor;
         FrameworkElement _overlayOpener;
         bool? _compact;
+        const double MinLogHeight = 64;
 
         public MainWindow()
         {
@@ -35,6 +36,15 @@ namespace OfbridgeLab.WinMedic.App
             _vm.OperationStarted += () => ProgressLogBox.Clear();
             _vm.OperationFinished += OnOperationFinished;
             _vm.PropertyChanged += (s, e) => { if (e.PropertyName == "OverlayOpen") OnOverlayChanged(); };
+
+            // Journal en direct : il occupe la place restante et s'ouvre sur les dernières lignes.
+            _vm.PropertyChanged += (s, e) => { if (e.PropertyName == "View" || e.PropertyName == "ShowProgress" || e.PropertyName == "ProgressJournalOpen") FitProgressLog(); };
+            DialogScroll.SizeChanged += (s, e) => FitProgressLog();
+            ProgressPanel.SizeChanged += (s, e) => FitProgressLog();
+            ProgressLogBox.IsVisibleChanged += (s, e) =>
+            {
+                if (ProgressLogBox.IsVisible) Dispatcher.BeginInvoke(new Action(() => ProgressLogBox.ScrollToEnd()), DispatcherPriority.Loaded);
+            };
 
             App.Theme.Changed += (s, e) => UpdateThemeIcon();
             UpdateThemeIcon();
@@ -58,6 +68,22 @@ namespace OfbridgeLab.WinMedic.App
         {
             box.AppendText(line);
             box.ScrollToEnd();
+        }
+
+        /// <summary>
+        /// Journal déplié : la fenêtre centrale prend toute la hauteur et le journal la place restante (une seule barre de défilement).
+        /// Écran trop petit : le journal garde une hauteur minimale et la fenêtre centrale défile.
+        /// </summary>
+        void FitProgressLog()
+        {
+            bool open = _vm.ShowProgress && _vm.ProgressJournalOpen;
+            Dialog.VerticalAlignment = open ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            if (!open || !ProgressLogBox.IsVisible || ProgressLogBox.ActualHeight <= 0) return;
+            double others = ProgressPanel.ActualHeight - ProgressLogBox.ActualHeight;
+            double height = Math.Max(MinLogHeight, Math.Floor(DialogScroll.ActualHeight - others));
+            if (Math.Abs(height - ProgressLogBox.Height) < 1) return;
+            ProgressLogBox.Height = height;
+            Dispatcher.BeginInvoke(new Action(() => ProgressLogBox.ScrollToEnd()), DispatcherPriority.Loaded);
         }
 
         // ── Écran ─────────────────────────────────────────────────────────────────
@@ -97,6 +123,7 @@ namespace OfbridgeLab.WinMedic.App
                 if (App.StartView == MainViewModel.ViewReport) { _overlayOpener = StartButton; _vm.OpenReport(_vm.FixtureReport()); }
                 if (App.StartView == MainViewModel.ViewAbout) { _overlayOpener = AboutButton; _vm.View = MainViewModel.ViewAbout; }
                 if (App.StartView == MainViewModel.ViewProgress) { _overlayOpener = StartButton; _vm.FixtureProgress(); }
+                if (App.StartView == "progression-journal") { _overlayOpener = StartButton; _vm.FixtureProgress(); _vm.FixtureProgressLog(); }
             }
             if (App.CapturePath != null) Capture(App.CapturePath);
         }

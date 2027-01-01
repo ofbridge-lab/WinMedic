@@ -7,6 +7,8 @@ Première version C# / WPF publiée, entièrement refaite à partir de la versio
 - Un seul fichier `WinMedic.exe` : moteur et composants graphiques intégrés.
 - Mise à jour possible par-dessus une ancienne version, depuis TechfiXhub ou à la main.
 - Regroupe les changements des versions 0.1.0 à 0.1.4 ci-dessous.
+- Fenêtre de progression : le journal déplié tient entièrement dans la fenêtre, avec une seule barre de défilement.
+- Le journal s'ouvre sur les dernières lignes écrites.
 
 ## .NET 0.1.4 — 1er janvier 2027
 

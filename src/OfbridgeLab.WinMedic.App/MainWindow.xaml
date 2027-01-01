@@ -291,10 +291,10 @@
                             </StackPanel>
                         </Grid>
 
-                        <ScrollViewer Margin="{DynamicResource density.innerTop}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ScrollViewer x:Name="DialogScroll" Margin="{DynamicResource density.innerTop}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                             <Grid>
                                 <!-- Progression (0.1.1) : repères de la séquence, avancement communiqué, journal en direct -->
-                                <StackPanel Visibility="{Binding ShowProgress, Converter={StaticResource Visible}}">
+                                <StackPanel x:Name="ProgressPanel" VerticalAlignment="Top" Visibility="{Binding ShowProgress, Converter={StaticResource Visible}}">
                                     <!-- Repère allégé : icône de l'étape + nom ; une seule icône d'état à côté, rien tant que l'étape attend -->
                                     <ItemsControl ItemsSource="{Binding Stages}" Focusable="False" Margin="0,0,0,12"
                                                   Visibility="{Binding ProgressShowsStages, Converter={StaticResource Visible}}">
@@ -337,6 +337,7 @@
                                     <ToggleButton Style="{StaticResource Toggle.Accordion}" Content="Journal en direct" Tag="{DynamicResource icon.FileText}"
                                                   IsChecked="{Binding ProgressJournalOpen}" Margin="{DynamicResource density.sectionTop}"
                                                   ToolTip="Affiche ou masque les lignes écrites par les outils" />
+                                    <!-- Hauteur : place restante dans la fenêtre centrale (MainWindow.FitProgressLog), une seule barre de défilement -->
                                     <TextBox x:Name="ProgressLogBox" Style="{StaticResource JournalBox}" Height="200"
                                              Visibility="{Binding ProgressJournalOpen, Converter={StaticResource Visible}}" />
                                 </StackPanel>

@@ -379,6 +379,13 @@ namespace OfbridgeLab.WinMedic.App
             return vm;
         }
 
+        /// <summary>Aperçu : journal en direct déplié, avec assez de lignes fictives pour défiler.</summary>
+        public void FixtureProgressLog()
+        {
+            for (int i = 1; i <= 40; i++) AutoLog.Write("EXEMPLE FICTIF - ligne " + i + " du journal");
+            ProgressJournalOpen = true;
+        }
+
         /// <summary>Aperçu : fenêtre de progression fictive (point créé, CHKDSK à 34 %). Aucune commande.</summary>
         public void FixtureProgress()
         {

@@ -17,6 +17,7 @@ $vues = @(
     @{ Nom = 'outils';  Args = @('--page', 'outils') },
     @{ Nom = 'journal'; Args = @('--page', 'outils', '--vue', 'journal') },
     @{ Nom = 'progression'; Args = @('--page', 'guidee', '--vue', 'progression') },
+    @{ Nom = 'progression_journal'; Args = @('--page', 'guidee', '--vue', 'progression-journal') },
     @{ Nom = 'rapport'; Args = @('--page', 'guidee', '--vue', 'rapport') },
     @{ Nom = 'apropos'; Args = @('--page', 'guidee', '--vue', 'apropos') }
 )
