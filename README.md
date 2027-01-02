@@ -25,6 +25,20 @@
 
 ---
 
+## 🎬 WinMedic en vidéo
+
+<p align="center">
+  <a href="https://youtu.be/zzLruLNsfZs">
+    <img width="650" alt="Vidéo YouTube : WinMedic, réparer Windows en 1 clic, avec ou sans Internet" src="https://img.youtube.com/vi/zzLruLNsfZs/maxresdefault.jpg" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/zzLruLNsfZs"><b>▶ Regarder la vidéo sur YouTube</b></a>
+</p>
+
+---
+
 ## 💡 Pourquoi WinMedic ?
 
 Réparer Windows à la main, c'est taper plusieurs commandes dans le bon ordre, attendre entre chacune, puis déchiffrer leurs codes de retour. WinMedic s'en charge : un clic, cinq étapes qui s'enchaînent toutes seules, un rapport lisible.
